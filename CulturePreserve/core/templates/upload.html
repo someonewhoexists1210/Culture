@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Object with File Uploads</title>
+    <style>
+        /* Hide delete checkboxes */
+        input[type="checkbox"][name$="-DELETE"], label[for$="-DELETE"] {
+            display: none;
+        }
+
+        #file-formset, #library-object-form {
+            margin: 20px;
+            padding: 10px;
+        }
+
+        .file-form {
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+
+        .file-form.hidden {
+            display: none;
+        }
+
+        .form-buttons {
+            margin-top: 20px;
+        }
+
+        button {
+            background-color: #007BFF;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            margin: 5px;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <h1>Create or Edit Library Object</h1>
+
+    <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        
+        <div id="library-object-form">
+            {{ library_object_form.as_p }}
+        </div>
+
+        <h2>Files</h2>
+        
+        <div id="file-formset">
+            {{ file_formset.management_form }}  <!-- Include Django's management form -->
+
+            {% for form in file_formset %}
+                <div class="file-form">
+                    {{ form.as_p|safe }}
+                    <button type="button" onclick="removeFileInput(event, this)">Remove</button>
+                </div>
+            {% endfor %}
+        </div>
+
+        <div id="empty-form" class="file-form hidden">
+            {{ file_formset.empty_form.as_p|safe }}
+            <button type="button" onclick="removeFileInput(event, this)">Remove</button>
+        </div>
+
+        <div class="form-buttons">
+            <button type="button" onclick="addFileInput(event)">Add File</button>
+            <button type="submit">Submit</button>
+        </div>
+    </form>
+
+    <script>
+        /**
+         * Function to dynamically add a new file input to the formset.
+         */
+        function addFileInput(event) {
+            event.preventDefault();
+
+            const formsetDiv = document.getElementById('file-formset');
+            const emptyForm = document.getElementById('empty-form');
+            const totalForms = document.querySelector('[name="form-TOTAL_FORMS"]');
+
+            if (!totalForms) {
+                console.error('TOTAL_FORMS is missing. Ensure management_form is rendered in the template.');
+                return;
+            }
+
+            // Clone the empty form
+            const newForm = emptyForm.cloneNode(true);
+            newForm.classList.remove('hidden');
+
+            // Update the IDs and names in the form based on the current total form count
+            const formCount = parseInt(totalForms.value);
+            newForm.innerHTML = newForm.innerHTML.replace(/__prefix__/g, formCount);
+
+            // Append the new form and update the TOTAL_FORMS count
+            formsetDiv.appendChild(newForm);
+            totalForms.value = formCount + 1;
+        }
+
+        /**
+         * Function to remove a file input from the formset
+         * Hides the input and marks it for deletion.
+         */
+        function removeFileInput(event, button) {
+            event.preventDefault();
+
+            const formDiv = button.closest('.file-form');
+            const deleteCheckbox = formDiv.querySelector('input[type="checkbox"][name$="-DELETE"]');
+
+            if (deleteCheckbox) {
+                // Check the delete checkbox to mark this form for deletion
+                deleteCheckbox.checked = true;
+            }
+
+            // Hide the form from the UI
+            formDiv.classList.add('hidden');
+        }
+    </script>
+</body>
+</html>

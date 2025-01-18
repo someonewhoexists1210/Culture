@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Detail</title>
+</head>
+<body>
+    <h1>{{ artefact.title }}</h1>
+    <p>{{ artefact.description }}</p>
+    <p>Category: {{ artefact.category.name }}</p>
+    <p>Subcategory: {{ artefact.subcategory.name }}</p>
+    <p>Views: {{ artefact.views }}</p>
+    <p>Uploaded by: {{ artefact.user.username }}</p>
+    <p>Uploaded on: {{ artefact.uploaded_at }}</p>
+
+    <h2>Files</h2>
+    <ul>
+        {% for file in artefact.libraryobjectfile_set.all %}
+            <li><a href="{{ file.file.url }}">{{ file.file.name }}</a></li>
+        {% endfor %}
+    </ul>
+
+    <a href="{% url 'core:libraryhome' %}">Back to Library</a>
+</body>
+</html>

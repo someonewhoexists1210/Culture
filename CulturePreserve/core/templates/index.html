@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+{% load static %}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cultural Hub</title>
+    <link rel="stylesheet" href="{% static 'css/index.css' %}">
+
+</head>
+<body>
+    <div class="home-page">
+        <div class="header-container">
+            <h1>Cultural Hub</h1>
+        </div>
+
+        <header class="top-section">
+            <div class="profile-section">
+                <button id="profile-btn" onclick="toggleProfile()"></button>
+            </div>
+            <div class="search-bar">
+                <input type="text" placeholder="Search..." onfocus="showDropdown()" onblur="hideDropdown()">
+                <div class="trending-dropdown" id="trending-dropdown">
+                    {% for object in trending %}
+                        <p onclick="window.location.href='{% url 'core:detail' object %}'">{{ object.title }} </p>
+                    {% endfor %}
+                </div>
+            </div>
+        </header>
+
+        <hr>
+
+        <main class="navigation-buttons">
+            <div class="nav-section">
+                <button class="nav-btn" onclick="window.location.href='{% url 'core:libraryhome' %}'">Library</button>
+                <p class="nav-description">Explore a vast open-source repository of cultural content, including scriptures, art, and sculptures.</p>
+            </div>
+           
+            <div class="nav-section">
+                <button class="nav-btn" onclick="window.location.href='{% url 'core:upload' %}'">Upload Content</button>
+                <p class="nav-description">Contribute your own cultural content to share with the community and preserve heritage.</p>
+            </div>
+
+            <div class="nav-section">
+                <button class="nav-btn" onclick="navigateTo('Currently in development')">Discussion Portal</button>
+                <p class="nav-description">Engage in discussions, share ideas, and connect with others passionate about culture.</p>
+            </div>
+        </main>
+
+        <div class="chatbot-button">
+            <button id="chatbot-btn" onclick="openChatbot()">Chat with AI</button>
+        </div>
+    </div>
+
+    <script>
+        function showDropdown() {
+            document.getElementById('trending-dropdown').style.display = 'block';
+        }
+
+        function hideDropdown() {
+            setTimeout(() => {
+                document.getElementById('trending-dropdown').style.display = 'none';
+            }, 200);
+        }
+
+        function navigateTo(section) {
+            alert('Navigating to ' + section);
+        }
+
+        function openChatbot() {
+            alert('Chatbot opened!');
+        }
+
+        function toggleProfile() {
+            const profileDetails = document.querySelector('.profile-details');
+            profileDetails.classList.toggle('hidden');
+        }
+    </script>
+</body>
+</html>

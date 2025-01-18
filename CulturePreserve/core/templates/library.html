@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+{% load static %}
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Tab - Cultural Hub</title>
+    <link rel="stylesheet" href="{% static 'css/library.css' %}">
+</head>
+<body>
+    <div class="library-page">
+        <div class="header-container">
+            <h1>Library</h1>
+            <hr style="margin: 10px 0; border: none; height: 4px; background: linear-gradient(to right, #FFBF00, #326872);">
+        </div>
+
+        <div class="category-section">
+            <h2>Explore Categories</h2>
+            <div class="category-buttons">
+                {% for category in categories %}
+                    <button class="category-btn" onclick="showSubcategories('{{ category.name }}')">{{ category.name }}</button>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="subcategory-section" id="subcategory-section" style="display: none;">
+            <div class="subcategory-filters">
+                <div>
+                    <span>Filter by Era:</span>
+                    <select id="era">
+                        <option value="">Select Era</option>
+                        <option value="vedic">Vedic Era</option>
+                        <option value="medieval">Medieval Period</option>
+                    </select>
+                </div>
+                <div>
+                    <span>Filter by Region:</span>
+                    <select id="region">
+                        <option value="">Select Region</option>
+                        <option value="north">North</option>
+                        <option value="south">South</option>
+                    </select>
+                </div>
+                <div>
+                    <span>Filter by Style:</span>
+                    <select id="style">
+                        <option value="">Select Style</option>
+                        <option value="classic">Classical</option>
+                        <option value="modern">Modern</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="content-display" style="display: flex; gap: 10px;">
+            {% for obj in objects %}
+                <div class="card">
+                    <img src="{{ obj.thumbnail.url }}" alt="Avatar" style="width:100%; min-width: 200px; max-width: 300px;">
+                    <div class="container">
+                        <h4><b>{{ obj.title }}</b></h4>
+                        <p>{{ obj.author }}</p>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+
+        <hr style="margin: 20px 0; border: none; height: 4px; background: linear-gradient(to right, #FFBF00, #326872);">
+
+        <div class="ai-explanation" id="ai-explanation">
+            <p>Explore cultural elements and understand their significance through simplified explanations tailored to your curiosity and age group.</p>
+        </div>
+    </div>
+
+    <button class="menu-tab" onclick="location.href='{% url 'core:home' %}'">Home</button>
+
+    <button class="chatbot-button" onclick="openChatbot()">Chat with AI</button>
+
+    <script>
+        let categoryButtons = document.querySelectorAll('.category-btn');
+        function showSubcategories(category) {
+            categoryButtons.forEach(btn => {
+                btn.style.backgroundColor = '#FFBF00';
+                btn.style.color = 'white';
+            });
+            event.target.style.backgroundColor = '#326872';
+            document.getElementById('subcategory-section').style.display = 'block';
+        }
+
+        function openChatbot() {
+            alert('Chatbot opened! Ask your questions.');
+        }
+    </script>
+</body>
+</html>
