@@ -5,6 +5,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cultural Hub</title>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
+    <link rel="stylesheet" href="https://code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css">
     <link rel="stylesheet" href="{% static 'css/index.css' %}">
 
 </head>
@@ -19,12 +22,12 @@
                 <button id="profile-btn" onclick="toggleProfile()"></button>
             </div>
             <div class="search-bar">
-                <input type="text" placeholder="Search..." onfocus="showDropdown()" onblur="hideDropdown()">
-                <div class="trending-dropdown" id="trending-dropdown">
+                <input id='search' type="text" placeholder="Search..." >
+                {% comment %} <div class="trending-dropdown" id="trending-dropdown">
                     {% for object in trending %}
                         <p onclick="window.location.href='{% url 'core:detail' object %}'">{{ object.title }} </p>
                     {% endfor %}
-                </div>
+                </div> {% endcomment %}
             </div>
         </header>
 
@@ -53,15 +56,42 @@
     </div>
 
     <script>
-        function showDropdown() {
-            document.getElementById('trending-dropdown').style.display = 'block';
-        }
-
-        function hideDropdown() {
-            setTimeout(() => {
-                document.getElementById('trending-dropdown').style.display = 'none';
-            }, 200);
-        }
+        $(document).ready(function () {
+            const defaultItems = JSON.parse('{{ trending|safe }}');
+            const endpointURL = "/search";
+    
+            $("#search").autocomplete({
+                source: function (request, response) {
+                    const term = $.trim(request.term);
+    
+                    if (term === "") {
+                        response(defaultItems.map(item => ({ label: item.title, value: item.uniqueID })));
+                    } else {
+                        $.ajax({
+                            url: endpointURL,
+                            method: "GET",
+                            data: { term: term },
+                            success: function (data) {
+                                console.log(data);
+                                response(data);
+                            },
+                            error: function () {
+                                response([]);
+                            },
+                        });
+                    }
+                },
+                minLength: 0,
+                select: function (event, ui) {
+                    window.location.href = `library/detail/${ui.item.value}`;
+                    event.preventDefault();
+                },
+            }).focus(function () {
+                $(this).autocomplete("search", "");
+            });
+            
+        });
+        
 
         function navigateTo(section) {
             alert('Navigating to ' + section);

@@ -7,20 +7,20 @@
 </head>
 <body>
     <h1>{{ artefact.title }}</h1>
+    <img src="/media/{{ artefact.thumbnail }}" alt="{{ artefact.title }}">
     <p>{{ artefact.description }}</p>
     <p>Category: {{ artefact.category.name }}</p>
-    <p>Subcategory: {{ artefact.subcategory.name }}</p>
+    <p>Era: {{ artefact.era }}</p>
+    <p>Region: {{ artefact.region }}</p>
+    <p>Style: {{ artefact.style }}</p>
     <p>Views: {{ artefact.views }}</p>
     <p>Uploaded by: {{ artefact.user.username }}</p>
-    <p>Uploaded on: {{ artefact.uploaded_at }}</p>
+    <p>Uploaded on: {{ artefact.created_at }}</p>
 
     <h2>Files</h2>
     <ul>
-        {% for file in artefact.libraryobjectfile_set.all %}
-            <li><a href="{{ file.file.url }}">{{ file.file.name }}</a></li>
-        {% endfor %}
-    </ul>
 
+    </ul>
     <a href="{% url 'core:libraryhome' %}">Back to Library</a>
 </body>
 </html>

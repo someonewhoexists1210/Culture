@@ -1,21 +1,32 @@
-from django.forms import modelformset_factory
+import os
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
-from .models import LibraryCategory, LibraryObjectFile, LibraryObject
-from .forms import LibraryObjectFileForm, LibraryObjectForm, CustomUserCreationForm
+from .models import LibraryCategory, LibraryObject
+from .forms import  LibraryObjectForm, CustomUserCreationForm
 from django.contrib.auth import authenticate, login as auth_login
 from django.contrib.auth import logout as auth_logout
+import json
 
 @login_required(login_url=reverse_lazy('core:login'))
 def home(request):
-    objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5]
-    return render(request, 'index.html', {'trending': objs})
+    objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5].values('title', 'uniqueID')
+    return render(request, 'index.html', {'trending': json.dumps(list(objs))})
+
+def search(request):
+    query = request.GET.get('term')
+    if query:
+        objectsToDisplay = LibraryObject.objects.filter(title__icontains=query, status='APPROVED').values('title', 'uniqueID')[:10]
+        print(objectsToDisplay)
+        objectsToDisplay = [{'label': obj['title'], 'value': obj['uniqueID']} for obj in objectsToDisplay]
+        return JsonResponse(objectsToDisplay, safe=False)
+    return JsonResponse([], safe=False)
 
 @login_required(login_url=reverse_lazy('core:login'))
 def libraryhome(request):
     categories = LibraryCategory.objects.all()
-    objectsToDisplay = LibraryObject.objects.all().order_by('-views')
+    objectsToDisplay = LibraryObject.objects.filter(status="APPROVED").order_by('-views')
     return render(request, 'library.html', {'categories': categories, 'objects': objectsToDisplay.distinct()})
 
 def library(request, pk):
@@ -23,11 +34,18 @@ def library(request, pk):
         objectsToDisplay = LibraryObject.objects.all().order_by('-views')
         return render(request, 'category.html', {'objectsToDisplay': objectsToDisplay.distinct()})
     category, *subcategories = pk.split('-')
-    objectsToDisplay = LibraryObject.objects.filter(category__id=int(category))
-    for subcategory in subcategories:
-        objectsToDisplay = objectsToDisplay.filter(subcategory__id=int(subcategory))
+    objectsToDisplay = LibraryObject.objects.filter(category__name=category)
+    if subcategories:
+        subcategories = list(map(lambda x: x.upper(), subcategories))
+        if subcategories[0]:
+            objectsToDisplay = objectsToDisplay.filter(era=subcategories[0])
+        if subcategories[1]:
+            objectsToDisplay = objectsToDisplay.filter(region=subcategories[1])
+        if subcategories[2]:
+            objectsToDisplay = objectsToDisplay.filter(style=subcategories[2])
 
-    return render(request, 'category.html', {'objectsToDisplay': objectsToDisplay.distinct().order_by('-views')})
+    objects_list = list(objectsToDisplay.distinct().order_by('-views').values())
+    return JsonResponse({'objectsToDisplay': objects_list})
 
 @login_required(login_url=reverse_lazy('core:login'))
 def detail(request, pk):
@@ -36,33 +54,33 @@ def detail(request, pk):
 
 @login_required(login_url=reverse_lazy('core:login'))
 def upload(request):
-    FileFormSet = modelformset_factory(LibraryObjectFile, form=LibraryObjectFileForm, extra=1, can_delete=True)
-
     if request.method == 'POST':
         library_object_form = LibraryObjectForm(request.POST, request.FILES)
-        file_formset = FileFormSet(request.POST, request.FILES, queryset=LibraryObjectFile.objects.none())
+        files = request.FILES.getlist('files')
 
-        if library_object_form.is_valid() and file_formset.is_valid():
+        if library_object_form.is_valid():
             library_object = library_object_form.save(commit=False)
             library_object.user = request.user
             library_object.save()
 
-            for form in file_formset:
-                if form.cleaned_data and not form.cleaned_data.get('DELETE', False):
-                    file_instance = form.save(commit=False)
-                    file_instance.object = library_object
-                    file_instance.save()
+            folder_path = os.path.join('media/library/objects', str(library_object.uniqueID), 'content')
+            os.makedirs(folder_path, exist_ok=True)
+            for file in files:
+                file_path = os.path.join(folder_path, file.name)
+                with open(file_path, 'wb+') as destination:
+                    for chunk in file.chunks():
+                        destination.write(chunk)
+
 
             return redirect('core:success')
 
     else:
         library_object_form = LibraryObjectForm()
-        file_formset = FileFormSet(queryset=LibraryObjectFile.objects.none())
 
     context = {
         'library_object_form': library_object_form,
-        'file_formset': file_formset,
     }
+
     return render(request, 'upload.html', context)
 
 def success(request):
@@ -96,7 +114,6 @@ def register(request):
         form = CustomUserCreationForm()
 
     return render(request, 'register.html', {'form': form})
-
 @login_required(login_url=reverse_lazy('core:login'))
 def logout(request):
     auth_logout(request)

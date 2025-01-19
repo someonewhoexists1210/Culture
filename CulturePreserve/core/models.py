@@ -87,16 +87,6 @@ class LibraryObject(models.Model):
     def get_absolute_url(self):
         return reverse('core:detail', kwargs={'pk': self.pk})
     
-class LibraryObjectFile(models.Model):
-    object = models.ForeignKey(LibraryObject, on_delete=models.CASCADE, related_name='files')
-    file = models.FileField(upload_to=library_content_upload)
-    upload_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name_plural = 'Library Object Files'
-
-    def __str__(self):
-        return self.object.title
     
 @receiver(post_delete, sender=LibraryObject)
 def delete_library_object_folder(sender, instance, **kwargs):    
