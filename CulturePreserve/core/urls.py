@@ -13,4 +13,6 @@ urlpatterns = [
     path('register/', register, name='register'),
     path('logout/', logout, name='logout'),
     path('search/', search, name='search'),
+    path('unapproved/<int:id>/', unapproved, name='unsuccessful'),
+    path('error/<int:error>/', error, name='error'),
 ]

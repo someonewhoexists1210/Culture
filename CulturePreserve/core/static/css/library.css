@@ -93,20 +93,30 @@ header-container hr {
 
 .content-display {
     display: flex;
-    justify-content: space-between;
+    justify-content: center;
     gap: 10px;
+    flex-wrap: wrap;
     margin-bottom: 20px;
 }
 
 .card {
+    flex: 1 1 30%;
+    max-width: 300px;
+    margin: 10px;
+    box-sizing: border-box;
     box-shadow: 0 4px 8px 0 rgba(0,0,0,0.2);
     transition: 0.3s;
 }
-  
+
 .card:hover {
     box-shadow: 0 8px 16px 0 rgba(0,0,0,0.2);
 }
-  
+
+.card img {
+    width: 100%;
+    max-width: 100%;
+}
+
 .container {
     padding: 2px 16px;
 }

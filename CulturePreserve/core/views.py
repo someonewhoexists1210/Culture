@@ -1,4 +1,4 @@
-import os
+import os, json
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib.auth.decorators import login_required
@@ -7,9 +7,8 @@ from .models import LibraryCategory, LibraryObject
 from .forms import  LibraryObjectForm, CustomUserCreationForm
 from django.contrib.auth import authenticate, login as auth_login
 from django.contrib.auth import logout as auth_logout
-import json
+import requests
 
-@login_required(login_url=reverse_lazy('core:login'))
 def home(request):
     objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5].values('title', 'uniqueID')
     return render(request, 'index.html', {'trending': json.dumps(list(objs))})
@@ -23,7 +22,6 @@ def search(request):
         return JsonResponse(objectsToDisplay, safe=False)
     return JsonResponse([], safe=False)
 
-@login_required(login_url=reverse_lazy('core:login'))
 def libraryhome(request):
     categories = LibraryCategory.objects.all()
     objectsToDisplay = LibraryObject.objects.filter(status="APPROVED").order_by('-views')
@@ -31,10 +29,11 @@ def libraryhome(request):
 
 def library(request, pk):
     if pk == 'all':
-        objectsToDisplay = LibraryObject.objects.all().order_by('-views')
-        return render(request, 'category.html', {'objectsToDisplay': objectsToDisplay.distinct()})
+        objects_list = list(LibraryObject.objects.filter(status='APPROVED').order_by('-views').values())
+        return JsonResponse({'objectsToDisplay': objects_list})
     category, *subcategories = pk.split('-')
-    objectsToDisplay = LibraryObject.objects.filter(category__name=category)
+    if category:
+        objectsToDisplay = LibraryObject.objects.filter(category__name=category)
     if subcategories:
         subcategories = list(map(lambda x: x.upper(), subcategories))
         if subcategories[0]:
@@ -44,15 +43,14 @@ def library(request, pk):
         if subcategories[2]:
             objectsToDisplay = objectsToDisplay.filter(style=subcategories[2])
 
+
     objects_list = list(objectsToDisplay.distinct().order_by('-views').values())
     return JsonResponse({'objectsToDisplay': objects_list})
 
-@login_required(login_url=reverse_lazy('core:login'))
 def detail(request, pk):
     artefact = get_object_or_404(LibraryObject, uniqueID=pk)
     return render(request, 'detail.html', {'artefact': artefact})
 
-@login_required(login_url=reverse_lazy('core:login'))
 def upload(request):
     if request.method == 'POST':
         library_object_form = LibraryObjectForm(request.POST, request.FILES)
@@ -71,7 +69,17 @@ def upload(request):
                     for chunk in file.chunks():
                         destination.write(chunk)
 
-
+            a = requests.get(request.build_absolute_uri(reverse_lazy('aiApp:process_uploaded_files', kwargs={'content_id': library_object.uniqueID}))) 
+            if a.status_code != 200:   
+                if a.status_code == 400:
+                    print('Recieved: ', a.json())
+                    library_object.rejected_reason = a.json()['error']
+                    print('Rejected reason: ', library_object.rejected_reason)
+                    library_object.status = 'REJECTED'
+                    library_object.save()
+                    return redirect('core:unsuccessful', id=library_object.uniqueID)
+                else:
+                    return redirect('core:error', error=500)
             return redirect('core:success')
 
     else:
@@ -83,14 +91,25 @@ def upload(request):
 
     return render(request, 'upload.html', context)
 
+def error(request, error):
+    if error == 404:
+        return render(request, 'error.html', {'error': 'Page not found'})
+    elif error == 500:
+        return render(request, 'error.html', {'error': 'Something went wrong on our side. Please try again later'})
+    return render(request, 'error.html', {'error': error})
+
+def unapproved(request, id):
+    obj = LibraryObject.objects.get(uniqueID=id)
+    return render(request, 'unapproved.html', {'error': obj.rejected_reason, 'object': obj})
+
+
 def success(request):
     return render(request, 'success.html')
 
 def login(request):
     if request.method == 'POST':
         username = request.POST.get('username')
-        password = request.POST.get('password')
-        user = authenticate(request, username=username, password=password)
+        user = authenticate(request, username=username)
         if user is not None:
             auth_login(request, user)
             return redirect('core:home')
@@ -103,13 +122,10 @@ def register(request):
     if request.method == 'POST':
         form = CustomUserCreationForm(request.POST)
         if form.is_valid():
-            form.save()
-            username = form.cleaned_data.get('username')
-            password = form.cleaned_data.get('password1')
-            user = authenticate(request, username=username, password=password)
-            if user is not None:
-                auth_login(request, user)
-                return redirect('core:home')
+            user = form.save()
+            auth_login(request, user)
+            return redirect('core:home')
+
     else:
         form = CustomUserCreationForm()
 

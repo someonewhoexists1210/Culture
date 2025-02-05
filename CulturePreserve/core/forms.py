@@ -1,6 +1,5 @@
 from django import forms
 from .models import LibraryObject
-from django.contrib.auth.forms import UserCreationForm, UserChangeForm
 from .models import CustomUser
 
 class LibraryObjectForm(forms.ModelForm):
@@ -9,12 +8,18 @@ class LibraryObjectForm(forms.ModelForm):
         fields = ['title', 'description', 'category', 'era', 'region', 'style', 'thumbnail', 'author']
 
 
-class CustomUserCreationForm(UserCreationForm):
+class CustomUserCreationForm(forms.ModelForm):
     class Meta:
         model = CustomUser
-        fields = ('username', 'email', 'age')
+        fields = ['username', 'age'] 
+        widgets = {
+            'username': forms.TextInput(attrs={'id': 'username' ,'required': True}),
+            'age': forms.NumberInput(attrs={'min': 0, 'max': 150, 'required': True, 'id': 'age'}),
+        }
 
-class CustomUserChangeForm(UserChangeForm):
-    class Meta:
-        model = CustomUser
-        fields = ('username', 'email', 'age')
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        user.set_unusable_password()
+        if commit:
+            user.save()
+        return user

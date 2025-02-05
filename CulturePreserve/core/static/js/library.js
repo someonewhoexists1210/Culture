@@ -10,7 +10,7 @@ function getObjs(url){
         data.objectsToDisplay.forEach(obj => {
             let card = document.createElement('div');
             card.className = 'card';
-            card.onclick = () => location.href = `/detail/${obj.uniqueID}`;
+            card.onclick = () => location.href = `detail/${obj.uniqueID}`;
             card.innerHTML = `
             <img src="/media/${obj.thumbnail}" alt="Avatar" style="width:100%; min-width: 200px; max-width: 300px;">
             <div class="container">
@@ -34,6 +34,8 @@ function showSubcategories(event) {
     });
     console.log(categoryButtons)
     if (clicked !== event.target || !clicked) {
+        console.log(event.target);
+        console.log(clicked)
         clicked = event.target;
         clicked.style.backgroundColor = '#326872';
         document.getElementById('subcategory-section').style.display = 'block';
@@ -41,6 +43,10 @@ function showSubcategories(event) {
         getObjs(url);
     } else {            
         document.getElementById('subcategory-section').style.display = 'none';
+        clicked = null;
+        let url = `/library/all`;
+        getObjs(url);
+
     }
 }
 

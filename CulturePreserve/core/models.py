@@ -1,18 +1,55 @@
 import random, os, shutil
 from django.db import models
 from django.urls import reverse
-from django.contrib.auth.models import AbstractUser
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.contrib.auth.models import BaseUserManager, AbstractBaseUser
+from django.contrib.auth.models import PermissionsMixin
+from django.core.validators import MaxValueValidator
 
 
 def generate_unique_id():
     return random.randint(100000000000000, 999999999999999)
 
-# Create your models here.
-class CustomUser(AbstractUser):
-    email = models.EmailField(unique=True)
-    age = models.IntegerField(null=False, blank=False)
+class CustomUserManager(BaseUserManager):
+    def create_user(self, username, age, password=None, **extra_fields):
+        if not username:
+            raise ValueError("The Username must be set")
+        if age is None:
+            raise ValueError("The Age must be set")
+        
+        username = self.model.normalize_username(username)
+        user = self.model(username=username, age=age, **extra_fields)
+        user.set_unusable_password()
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, username, age, password=None, **extra_fields):
+        if not password:
+            raise ValueError("Superusers must have a password.")
+
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+
+        user = self.create_user(username=username, age=age, **extra_fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+
+class CustomUser(AbstractBaseUser, PermissionsMixin):
+    username = models.CharField(max_length=255, unique=True)
+    age = models.PositiveIntegerField(validators=[MaxValueValidator(150)])
+    is_staff = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    USERNAME_FIELD = 'username'
+    REQUIRED_FIELDS = ['age']
+
+    objects = CustomUserManager()
+
+    def __str__(self):
+        return self.username
 
 class LibraryCategory(models.Model):
     name = models.CharField(max_length=255)
@@ -26,7 +63,7 @@ class LibraryCategory(models.Model):
 
 
 def library_content_upload(instance, filename):
-    return f'library/objects/{instance.object.uniqueID}/content/{filename}'
+    return f'library/objects/{instance.content.uniqueID}/content/{filename}'
 def library_thumbnail_upload(instance, filename):
     return f'library/objects/{instance.uniqueID}/thumbnail/{filename}'
 
@@ -48,7 +85,7 @@ class LibraryObject(models.Model):
         ('MODERN', 'Modern'),
         ('CLASSICAL', 'Classical'),
     ]
-
+    
     uniqueID = models.IntegerField(default=generate_unique_id, unique=True, primary_key=True)
     title = models.CharField(max_length=255)
     description = models.TextField()
@@ -62,6 +99,8 @@ class LibraryObject(models.Model):
     author = models.CharField(max_length=255)
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)
 
+    rejected_reason = models.TextField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     views = models.IntegerField(default=0)
@@ -70,13 +109,13 @@ class LibraryObject(models.Model):
 
     class Meta:
         verbose_name_plural = 'Library Objects'
+        
 
     def delete(self, *args, **kwargs):
         print(self.thumbnail.path)
         if os.path.exists(self.thumbnail.path):
             os.remove(self.thumbnail.path)
         for file in self.files.all():
-            print
             if os.path.exists(file.file.path):
                 os.remove(file.file.path)
         super().delete(*args, **kwargs)
@@ -85,8 +124,18 @@ class LibraryObject(models.Model):
         return str(self.uniqueID)
 
     def get_absolute_url(self):
-        return reverse('core:detail', kwargs={'pk': self.pk})
-    
+        return reverse('core:detail', kwargs={'pk': self.pk}) 
+
+class UploadedFile(models.Model):
+    content = models.ForeignKey(LibraryObject, related_name="files", on_delete=models.CASCADE)
+    file_name = models.CharField(max_length=255)
+    file_type = models.CharField(max_length=50)
+    processed_content = models.TextField(null=True, blank=True)
+    language = models.CharField(max_length=50, default='en')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.file_name
     
 @receiver(post_delete, sender=LibraryObject)
 def delete_library_object_folder(sender, instance, **kwargs):    

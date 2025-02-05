@@ -39,7 +39,14 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'core'
+    'core',
+    'aiApp'
+]
+
+LOGIN_URL = '/login/'
+
+AUTHENTICATION_BACKENDS = [
+    'core.backends.custom.CustomAuthenticationBackend',
 ]
 
 MIDDLEWARE = [

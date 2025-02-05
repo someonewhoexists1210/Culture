@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail</title>
 </head>
-<body>
+<body onload="showDescription()">
     <h1>{{ artefact.title }}</h1>
+    <h3>{{ artefact.uniqueID }}</h3>
     <img src="/media/{{ artefact.thumbnail }}" alt="{{ artefact.title }}">
     <p>{{ artefact.description }}</p>
     <p>Category: {{ artefact.category.name }}</p>
@@ -17,10 +18,55 @@
     <p>Uploaded by: {{ artefact.user.username }}</p>
     <p>Uploaded on: {{ artefact.created_at }}</p>
 
+    <h2>Description</h2>
+    <h5 id='summary'></h5>
+
+    <h2>Fact</h2>
+    <p id='fact'></p>
+
     <h2>Files</h2>
+    <ul>
+        {% for file in artefact.files.all %}
+        {{ file.file_name }}
+            <li><a href="/media/library/objects/{{ artefact.uniqueID }}/{{ file.file }}">{{ file.name }}</a></li>
+        {% endfor %}
     <ul>
 
     </ul>
     <a href="{% url 'core:libraryhome' %}">Back to Library</a>
+    <script>
+        var loadingBox = document.createElement('div');
+        loadingBox.id = 'loadingBox';
+        loadingBox.style.position = 'fixed';
+        loadingBox.style.top = '50%';
+        loadingBox.style.left = '50%';
+        loadingBox.style.transform = 'translate(-50%, -50%)';
+        loadingBox.style.padding = '20px';
+        loadingBox.style.backgroundColor = 'white';
+        loadingBox.style.border = '1px solid black';
+        loadingBox.innerHTML = 'Loading...';
+        document.body.appendChild(loadingBox);
+
+        function showDescription() {
+            var contentID = "{{ artefact.uniqueID }}";
+            fetch('/ai-access/generate_combined_explanation/' + contentID)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.error) {
+                        descriptionElement.innerHTML = data.error;
+                        return;
+                    }
+                    data = JSON.parse(data.explanation);
+                    console.log(data);
+                    document.getElementById('summary').innerHTML = data.Summary + '<br>' + data.Significance;
+                    document.getElementById('fact').innerHTML = data.Fact;
+                    loadingBox.remove();
+                    
+                })
+                .catch(error => {
+                    alert('Error loading description');
+                });
+        }
+    </script>
 </body>
 </html>

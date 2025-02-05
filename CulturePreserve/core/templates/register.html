@@ -1,31 +1,45 @@
 <!DOCTYPE html>
+{% load static %}
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Register</title>
-    <link rel="stylesheet" href="">
+    <link rel="stylesheet" href="{% static 'css/register.css' %}">
 </head>
 <body>
     <div class="container">
         <h2>Register</h2>
         <form method="post">
             {% csrf_token %}
-            {{ form.as_p }}
-            <button type="submit">Register</button>
+            {% if form.errors %}
+                <div class="errors">
+                    <ul>
+                        {% for field in form %}
+                            {% for error in field.errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+            
+            <div>
+                <label for="username">Username:</label>
+                {{ form.username }}
+            </div>
+            <div>
+                <label for='age' >Age:</label>
+                {{ form.age }}
+            </div>
+            <div>
+                <button type="submit">Register</button>
+            </div>
+
+            
         </form>
         <p>Already have an account? <a href="{% url 'core:login' %}">Login here</a></p>
-        {% if form.errors %}
-            <div class="errors">
-                <ul>
-                    {% for field in form %}
-                        {% for error in field.errors %}
-                            <li>{{ error }}</li>
-                        {% endfor %}
-                    {% endfor %}
-                </ul>
-            </div>
-        {% endif %}
+        
     </div>
 </body>
 </html>
