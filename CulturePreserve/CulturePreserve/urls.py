@@ -23,4 +23,5 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('core.urls')),
     path('ai-access/', include('aiApp.urls')),
+    path('file-validation/', include('filevalidation.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

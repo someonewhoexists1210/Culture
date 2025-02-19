@@ -9,6 +9,7 @@
     <script src="https://code.jquery.com/ui/1.12.1/jquery-ui.min.js"></script>
     <link rel="stylesheet" href="https://code.jquery.com/ui/1.12.1/themes/base/jquery-ui.css">
     <link rel="stylesheet" href="{% static 'css/index.css' %}">
+    <script src="{% static 'js/chatbot.js' %}"></script>
 
 </head>
 <body>
@@ -23,11 +24,6 @@
             </div>
             <div class="search-bar">
                 <input id='search' type="text" placeholder="Search..." >
-                {% comment %} <div class="trending-dropdown" id="trending-dropdown">
-                    {% for object in trending %}
-                        <p onclick="window.location.href='{% url 'core:detail' object %}'">{{ object.title }} </p>
-                    {% endfor %}
-                </div> {% endcomment %}
             </div>
         </header>
 
@@ -50,8 +46,25 @@
             </div>
         </main>
 
+        <div id="chatbot-popup">
+            <div id="chat-header">
+                <span>Chatbot</span>
+                <button id="home-button" onclick="goHome()">Home</button>
+            </div>
+            <hr id="chat-separator">
+            <div id="chat-box">
+                <div id="chat-log"></div>
+            </div>
+            <hr id="input-separator">
+            <div id="input-container">
+                <input type="text" id="user-input" placeholder="Ask me anything..." />
+                <button id="send-button" onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    
+
         <div class="chatbot-button">
-            <button id="chatbot-btn" onclick="openChatbot()">Chat with AI</button>
+            <button id="chatbot-toggle" onclick="toggleChat()">Chat with AI</button>
         </div>
     </div>
 
@@ -89,16 +102,35 @@
             }).focus(function () {
                 $(this).autocomplete("search", "");
             });
-            
         });
         
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM content loaded');
+            const chatDisplay = document.getElementById("chat-log");
+            fetch("{% url 'core:convos' 'all' %}")
+                .then(response => response.json())
+                .then(data => {
+                    data = data.messages;
+                    console.log(data);
+                    for (let i = 0; i < data.length; i++) {
+                        const message = document.createElement("div");
+                        message.innerHTML = "You: " + data[i].message;
+                        chatDisplay.appendChild(message);
+                        const reply = document.createElement("div");
+                        reply.innerHTML = "CulturalBot: " + data[i].ai_response;
+                        chatDisplay.appendChild(reply);
+                        chatDisplay.scrollTop = chatDisplay.scrollHeight;
+                    }
+                });
+        });
+
 
         function navigateTo(section) {
             alert('Navigating to ' + section);
         }
 
         function openChatbot() {
-            alert('Chatbot opened!');
+            
         }
 
         function toggleProfile() {

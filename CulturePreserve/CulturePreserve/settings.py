@@ -40,7 +40,8 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'core',
-    'aiApp'
+    'aiApp',
+    'filevalidation'
 ]
 
 LOGIN_URL = '/login/'

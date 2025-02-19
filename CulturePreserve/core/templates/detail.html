@@ -1,53 +1,59 @@
 <!DOCTYPE html>
+{% load static %}
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Detail</title>
+    <title>Detail Page</title>
+    <link rel="stylesheet" href="{% static "css/detail.css" %}">
 </head>
+
+
 <body onload="showDescription()">
-    <h1>{{ artefact.title }}</h1>
-    <h3>{{ artefact.uniqueID }}</h3>
-    <img src="/media/{{ artefact.thumbnail }}" alt="{{ artefact.title }}">
-    <p>{{ artefact.description }}</p>
-    <p>Category: {{ artefact.category.name }}</p>
-    <p>Era: {{ artefact.era }}</p>
-    <p>Region: {{ artefact.region }}</p>
-    <p>Style: {{ artefact.style }}</p>
-    <p>Views: {{ artefact.views }}</p>
-    <p>Uploaded by: {{ artefact.user.username }}</p>
-    <p>Uploaded on: {{ artefact.created_at }}</p>
+    <div id="loader"></div>
 
-    <h2>Description</h2>
-    <h5 id='summary'></h5>
+    <div class="container" id='main' style="display: none;">
+        <!-- File Scroll Section -->
+        <div class="file-scroll">
+            <h2>Files</h2>
+            <div class="file-list">
+                {% for file in artefact.files.all %}
+                    <div class="file-item">
+                        <a href="/media/library/objects/{{ artefact.uniqueID }}/content/{{ file.file_name }}" download="{{ file.file_name }}" ><button class="file-btn">{{ file.file_name }}</button></a>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+        
+        <!-- Description & Chatbot Section -->
+        <div class="detail-section">
+            <h2>Artefact Description</h2>
+            <p id='file-description'></p>
+            <h2>Interesting Fact</h2>
+            <p id='fact'></p>
+            <!-- Chatbot Interface -->
+            <div class="chatbot">
+                <h3>Chat with AI</h3>
+                <div class="chat-display" id="chat-display"></div>
+                <input type="text" id="chat-input" placeholder="Ask about the file...">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+        </div>
 
-    <h2>Fact</h2>
-    <p id='fact'></p>
+    </div>
+    <button class="menu-tab" onclick="location.href='{% url 'core:home' %}'">Home</button>
 
-    <h2>Files</h2>
-    <ul>
-        {% for file in artefact.files.all %}
-        {{ file.file_name }}
-            <li><a href="/media/library/objects/{{ artefact.uniqueID }}/{{ file.file }}">{{ file.name }}</a></li>
-        {% endfor %}
-    <ul>
-
-    </ul>
-    <a href="{% url 'core:libraryhome' %}">Back to Library</a>
     <script>
-        var loadingBox = document.createElement('div');
-        loadingBox.id = 'loadingBox';
-        loadingBox.style.position = 'fixed';
-        loadingBox.style.top = '50%';
-        loadingBox.style.left = '50%';
-        loadingBox.style.transform = 'translate(-50%, -50%)';
-        loadingBox.style.padding = '20px';
-        loadingBox.style.backgroundColor = 'white';
-        loadingBox.style.border = '1px solid black';
-        loadingBox.innerHTML = 'Loading...';
-        document.body.appendChild(loadingBox);
+        document.getElementById("chat-input").addEventListener("keypress", function(event) {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                document.querySelector("button[onclick='sendMessage()']").click();
+            }
+        });
 
+        
         function showDescription() {
+            var loadingBox = document.getElementById('loader');
             var contentID = "{{ artefact.uniqueID }}";
             fetch('/ai-access/generate_combined_explanation/' + contentID)
                 .then(response => response.json())
@@ -56,16 +62,76 @@
                         descriptionElement.innerHTML = data.error;
                         return;
                     }
-                    data = JSON.parse(data.explanation);
                     console.log(data);
-                    document.getElementById('summary').innerHTML = data.Summary + '<br>' + data.Significance;
+                    document.getElementById('file-description').innerHTML = data.Summary +'<br><br>' + data.Significance;
                     document.getElementById('fact').innerHTML = data.Fact;
                     loadingBox.remove();
+                    document.getElementById('main').style.display = 'flex';
                     
                 })
                 .catch(error => {
                     alert('Error loading description');
                 });
+            fetch("{% url 'core:convos' artefact.uniqueID %}")
+            .then(response => response.json())
+            .then(data => {
+                const chatDisplay = document.getElementById("chat-display");
+                data = data.messages;
+                for (let i = 0; i < data.length; i++) {
+                    
+                    const message = document.createElement("p");
+                    message.textContent = "You: " + data[i].message;
+                    chatDisplay.appendChild(message);
+                    const reply = document.createElement("p");
+                    reply.textContent = "CulturalBot: " + data[i].ai_response;
+                    chatDisplay.appendChild(reply);
+                    chatDisplay.scrollTop = chatDisplay.scrollHeight - chatDisplay.clientHeight
+                }
+                
+                
+                
+            })
+        
+        }
+        function sendMessage() {
+            const input = document.getElementById("chat-input").value;
+            if (input.trim() === "") return;
+            
+            const chatDisplay = document.getElementById("chat-display");
+            const message = document.createElement("p");
+            message.textContent = "You: " + input;
+            chatDisplay.appendChild(message);
+            const loading = document.createElement("p");
+            loading.textContent = "CulturalBot: Loading...";
+            chatDisplay.appendChild(loading);
+            chatDisplay.scrollTop = chatDisplay.scrollHeight - chatDisplay.clientHeight
+            fetch('/ai-access/chatbot/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({
+                    message: input,
+                    content_id: "{{ artefact.uniqueID }}"
+                })
+            }).then(response => response.json())
+                .then(data => {
+                    loading.remove();
+                    const reply = document.createElement("p");
+                    reply.textContent = "CulturalBot: " + data.response;
+                    chatDisplay.appendChild(reply);
+                    chatDisplay.scrollTop = chatDisplay.scrollHeight - chatDisplay.clientHeight
+                    
+                })
+                .catch(error => {
+                    console.log(error)
+                    alert('Error sending message');
+                });
+
+
+            
+            document.getElementById("chat-input").value = "";
         }
     </script>
 </body>

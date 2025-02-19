@@ -1,16 +1,19 @@
 from io import BytesIO
 from django.http import JsonResponse
-from core.models import LibraryObject, UploadedFile
+from django.urls import reverse_lazy
+from core.models import Conversation, LibraryObject, UploadedFile, Summary, Message
 from openai import OpenAI
 from PIL import Image
 from langdetect import detect
 from langdetect.lang_detect_exception import LangDetectException
 from dotenv import load_dotenv
 from django.conf import settings
-import base64, json, fitz, subprocess, os, pytesseract, ghostscript
-
+import base64, json, pymupdf, subprocess, os, pytesseract, ghostscript
+import requests
 
 load_dotenv('.env')
+
+bot_name = "CulturalBot"
 
 GHOSTSCRIPT_PATH = os.getenv("GHOSTSCRIPT_PATH")
 os.environ["PATH"] += os.pathsep + os.path.dirname(GHOSTSCRIPT_PATH)
@@ -73,7 +76,7 @@ def extract_text_from_pdf(file_path):
     """
     optimize_pdf(file_path)
     try:
-        pdf_document = fitz.open(file_path)
+        pdf_document = pymupdf.open(file_path)
         text = ""
 
         for page_num in range(len(pdf_document)):
@@ -179,7 +182,7 @@ def classify_image(file_path, file_type):
     """Classify image content with GPT."""
     image = image_to_base64(file_path)
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-4o-mini",
         messages=[
             {"role": "system", "content": [
                 {'type': 'text', 'text': "You are a cultural content analyzer."}
@@ -216,7 +219,7 @@ def check_for_inappropriate_content(text, topic=''):
 
 
     response = client.chat.completions.create(
-        model="gpt-4o",
+        model="gpt-4o-mini",
         messages=[
             {"role": "system", "content": [
                 {'type': 'text', 'text': "You are a cultural content reviewer."}
@@ -243,6 +246,7 @@ def process_uploaded_files(request, content_id):
 
     print(f"Processing files in folder: {folder_path}")
     if not folder_path or not os.path.exists(folder_path):
+        print("Invalid folder path.")
         return JsonResponse({"error": "Invalid folder path."}, status=500)
 
     try:
@@ -266,11 +270,21 @@ def process_uploaded_files(request, content_id):
                 with open(file_path, "r") as file:
                     processed_content = file.read()
 
-            if UploadedFile.objects.filter(processed_content=processed_content):
-                content_entry.status = "REJECTED"
-                content_entry.save()
-                return JsonResponse({"error": "Duplicate content detected."}, status=400)
             
+            url = request.build_absolute_uri(reverse_lazy('filevalidation:validate_file'))
+            with open(file_path, 'rb') as f:
+                response = requests.post(url, files={'file': f})
+            if response.status_code != 200:
+                print(f"Error calling URL: {response.status_code} - {response.text}")
+            else:
+                print(f"URL called successfully: {response.text}")
+                res = response.json()
+                print(f"Response: {res['message']}")
+                scores = map(lambda x: x >=0.9, list(res['scores']))
+                if any(scores):
+                    print(f"File {file_name} is similar to existing files.")
+                    return JsonResponse({"error": "File is similar to existing files."}, status=400)
+
             if not processed_content:
                 continue
 
@@ -308,50 +322,61 @@ def process_uploaded_files(request, content_id):
 
         if len(allcontent) == 1:
             response = client.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": [
                         {'type': 'text', 'text': "You are a cultural content analyzer."}
                     ]},
                     {"role": "user", "content": [
-                        {'type': 'text', 'text': f"{allcontent}  -----  Provided is a file. Give a number from 0 to 1 based on how closely related it is to {content_entry.title} and if they fit these criterias: ERA: {content_entry.era}, STYLE: {content_entry.style}, REGION: {content_entry.region}. Give only the number."}
+                        {'type': 'text', 'text': f'''{allcontent}  -----  Provided is a file. Give a number from 0 to 1 based on how closely related it is to title: {content_entry.title}, description: {content_entry.description} and if they fit these criterias: ERA: {content_entry.era}, STYLE: {content_entry.style}, REGION: {content_entry.region}. Give in this format: {{"score": <number>, "reason": "<short reason for score>"}}'''}
                     ]},
                 ],
-                max_tokens=3,
+                max_tokens=150,
             )
-            score = float(response.choices[0].message.content)
-            print("Single content similarity score: ", score)
-            if score < 0.5:
-                content_entry.status = "REJECTED"
-                content_entry.save()
-                return JsonResponse({"error": "File is not closely related to the title or selected categories."}, status=400)
+            resp = response.choices[0].message.content
+            try:
+                resp = json.loads(resp)
+                score = float(resp['score'])
+                print("Single content similarity score: ", score)
+                print("Reason: ", resp['reason'])
+            except json.JSONDecodeError as e:
+                return JsonResponse({"error": f"JSON decode error: {str(e)}"}, status=500)
             
         else:
             response = client.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": [
                         {'type': 'text', 'text': "You are a cultural content analyzer."}
                     ]},
                     {"role": "user", "content": [
-                        {'type': 'text', 'text': f'''{allcontent}  -----  Provided is a list of processed material from multiple files. Give a number from 0 to 1 based on how closely related you think they are and if they fit these criterias: ERA: {content_entry.era}, STYLE: {content_entry.style}, REGION: {content_entry.region}.. Give only the number.'''}
+                        {'type': 'text', 'text': f'''{allcontent}  -----  Provided is a list of processed material from multiple files. Give a number from 0 to 1 based on how closely related you think they are, how related to title: {content_entry.title}, description: {content_entry.description}, and if they fit these criterias: ERA: {content_entry.era}, STYLE: {content_entry.style}, REGION: {content_entry.region}. Give in this format: {{"score": <number>, "reason": "<short reason for score>"}}'''}
                     ]},
                 ],
-                max_tokens=3,
+                max_tokens=150,
             )
-            score = float(response.choices[0].message.content)
-            print("Combined content similarity score: ", score)
+            resp = response.choices[0].message.content
+            try:
+                resp = json.loads(resp)
+                score = float(resp['score'])
+                print("Multiple content similarity score: ", score)
+                print("Reason: ", resp['reason'])
+            except json.JSONDecodeError as e:
+                return JsonResponse({"error": f"JSON decode error: {str(e)}"}, status=500)
+
 
         if score < 0.5:
             content_entry.status = "REJECTED"
             content_entry.save()
-            return JsonResponse({"error": "Files are not closely related or files are not related to title and selected categories."}, status=400)
+            return JsonResponse({"error": "File(s) are not closely related or not related to title and selected categories."}, status=400)
         
         content_entry.status = "APPROVED"
         content_entry.save()
         return JsonResponse({"message": "Files processed successfully."}, status=200)
 
     except Exception as e:
+        print(f"Error processing files: {str(e)}")
+
         return JsonResponse({"error": str(e)}, status=500)
 
 def generate_combined_explanation(request, content_id):
@@ -359,8 +384,11 @@ def generate_combined_explanation(request, content_id):
     if request.method != "GET":
         return JsonResponse({"error": "Invalid request method."}, status=405)
     user_age = int(request.user.age or 18)
-    print(user_age)
     content_entry = LibraryObject.objects.get(uniqueID=content_id)
+    if Summary.objects.filter(content=content_entry, age=user_age).exists():
+        summary = Summary.objects.get(content=content_entry, age=user_age)
+        return JsonResponse({'Summary': summary.summary, 'Significance': summary.significance, 'Fact': summary.facts}, status=200)
+
     files = content_entry.files.all()
 
     combined_content = ""
@@ -380,7 +408,7 @@ def generate_combined_explanation(request, content_id):
         "Fact": "<A fun fact or story that inspires curiosity.>"
     }'''}
 
-    Follow the exact format above in answer. Don't include json delimiter
+    Follow the exact format above in answer. Don't include json delimiter but make it JSON parsable by including the curly braces and quotes.
 
     Content title and Combined Extracted Content: 
     Age: {user_age}
@@ -391,7 +419,7 @@ def generate_combined_explanation(request, content_id):
 
     try:
         response = client.chat.completions.create(
-            model="gpt-4o",
+            model="gpt-4o-mini",
             messages=[
                 {"role": "system", "content": [{
                         "type": "text",
@@ -404,6 +432,128 @@ def generate_combined_explanation(request, content_id):
         )
         explanation = response.choices[0].message.content
 
-        return JsonResponse({"explanation": explanation}, status=200)   
+        try:
+            explanation_json = json.loads(explanation)
+            Summary.objects.create(
+                content=content_entry,
+                age=user_age,
+                summary=explanation_json["Summary"],
+                significance=explanation_json["Significance"],
+                facts=explanation_json["Fact"]
+            )
+            if user_age == 18:
+                content_entry.summary = explanation_json["Summary"]
+                content_entry.save()
+        except json.JSONDecodeError as e:
+            return JsonResponse({"error": f"JSON decode error: {str(e)}"}, status=500)
+        
+
+
+        return JsonResponse(explanation_json, status=200)   
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=500)
+    
+
+def conversation(request):
+    if request.method == 'POST':
+        try:
+            data = json.loads(request.body)
+            content_id = data.get('content_id', None)
+            user_message = data.get('message', '')
+            if Conversation.objects.filter(content_id=content_id, user=request.user).exists():
+                conversation = Conversation.objects.get(content_id=content_id, user=request.user)
+            else:
+                conversation = Conversation.objects.create(content_id=content_id, user=request.user)
+            
+        except json.JSONDecodeError:
+            return JsonResponse({'error': 'Invalid JSON'}, status=400)
+        
+
+        previous_messages = list(Message.objects.filter(conversation=conversation).order_by('-timestamp')[:5].values('message', 'ai_response'))
+        print(previous_messages)
+
+        content_entry = LibraryObject.objects.get(uniqueID=content_id)
+        cultural_context = content_entry.description + ". "
+        
+        matched_files = []
+        for artefact_file in UploadedFile.objects.filter(content=content_entry):
+            if artefact_file.file_name.lower() in user_message.lower():
+                matched_files.append(artefact_file)
+
+        if matched_files != []:
+            for file in matched_files:
+                cultural_context += (
+                    f"The file '{file.file_name}' contains the following details: {file.processed_content}. "
+                )
+        else:
+            keywords = ['inscription', 'document', 'chapter', 'detail', 'text']
+            if any(keyword in user_message.lower() for keyword in keywords):
+                answer = "I'm sorry, I couldn't find any relevant details in the provided files."
+                Message.objects.create(conversation=conversation, message=user_message, ai_response=answer)
+                return JsonResponse({'response': answer})
+                
+
+        prompt = (
+            "You are a cultural artefact expert who inspires curiosity. "
+            "Answer the following question by weaving in both general cultural context and any specific details provided when relevant. "
+            "Make sure you answer the question correctly, and if asked, use data from the context provided. "
+            "Link back to previous messages as well. \n\n"
+            "If you can't find the answer or don't understand the question, you can say so. \n\n"
+            "Don't make the message too long, at max 100 words \n\n"
+            f"Previous messages: {previous_messages}"
+            f"Context: {cultural_context}\n\n"
+            f"User: {user_message}\n"
+            "Chatbot:"
+        )
+
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                temperature=0.7 
+            )
+            answer = response.choices[0].message.content
+        except Exception as e:
+            answer = "Sorry, I encountered an error. Please try again later."
+
+        Message.objects.create(conversation=conversation, message=user_message, ai_response=answer)
+        return JsonResponse({'response': answer})
+    else:
+        if request.user.is_authenticated:
+            question = request.GET.get('user_input', '')
+            if Conversation.objects.filter(user=request.user, content=None).exists():
+                conversation = Conversation.objects.get(user=request.user, content=None)
+            else:
+                conversation = Conversation.objects.create(user=request.user, content=None)
+            
+            previous_messages = list(Message.objects.filter(conversation=conversation).order_by('-timestamp')[:5].values('message', 'ai_response'))
+            prompt = (
+                "You are a chatbot for a cultural artefact library. "
+                "Below I have given you a overview of the website and the titles of some of the most popular artefacts. "
+                "You are to answer the user's question based on the context given, by giving navigation help or suggesting artefacts. "
+                "Make sure you answer the question as briefly as possible and link back to previous messages when relevant. \n\n"
+                "If you can't find the answer or don't understand the question, you can say so. \n\n"
+                "Overview of the website: The website is a cultural artefact library that provides information on various artefacts. "
+                "The website has a search feature that allows users to search for artefacts by title, era, style, and region or by title "
+                "The website also has a chat feature that allows users to ask questions about artefacts. "
+                "The website has a summary feature that provides a brief summary of an artefact based on the user's age. "
+                "The website has a file upload feature that allows users to upload files related to an artefact. "
+                "The website has 9 pages: Home page, Upload page, Detail Page, Login page, Register page, Success page, Error page, Library Page, and a Unapproved page. "
+                "The website has buttons for home page in every page near the bottom"
+                f"Popular artefacts: The most popular artefacts are: {list(LibraryObject.objects.all().order_by('-views')[:10].values('title'))} "
+                f"Previous messages: {previous_messages}\n\n"
+                f"User: {question}\n"
+            )
+
+            try:
+                response = client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.7 
+                )
+                answer = response.choices[0].message.content
+            except Exception as e:
+                answer = "Sorry, I encountered an error. Please try again later."
+
+            Message.objects.create(conversation=conversation, message=question, ai_response=answer)
+            return JsonResponse({'response': answer})

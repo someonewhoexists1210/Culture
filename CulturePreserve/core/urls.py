@@ -7,6 +7,7 @@ urlpatterns = [
     path('library/', libraryhome, name='libraryhome'),
     path('library/<str:pk>/', library, name='library'),
     path('library/detail/<int:pk>/', detail, name='detail'),
+    path('library/conversations/<str:id>/', convos, name='convos'),
     path('upload/', upload, name='upload'),
     path('success', success, name='success'),
     path('login/', login, name='login'),

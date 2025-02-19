@@ -137,6 +137,35 @@ class UploadedFile(models.Model):
     def __str__(self):
         return self.file_name
     
+
+class Summary(models.Model):
+    content = models.ForeignKey(LibraryObject, related_name="summaries", on_delete=models.CASCADE)
+    age = models.IntegerField()
+    summary = models.TextField()
+    significance = models.TextField()
+    facts = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)    
+
+    def __str__(self):
+        return self.content.title
+    
+
+class Conversation(models.Model):
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)
+    content = models.ForeignKey(LibraryObject, on_delete=models.CASCADE, default=None, null=True, related_name='conversations')
+
+    def __str__(self):
+        if self.content is None:
+            return f"Conversation by {self.user.username}"
+        return f"Conversation by {self.user.username} on {self.content.title}"
+    
+class Message(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='messages')
+    message = models.TextField()
+    ai_response = models.TextField(null=True, blank=True)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    
 @receiver(post_delete, sender=LibraryObject)
 def delete_library_object_folder(sender, instance, **kwargs):    
     folder_path = os.path.join('media/library/objects', str(instance.uniqueID))
@@ -144,3 +173,4 @@ def delete_library_object_folder(sender, instance, **kwargs):
     if os.path.exists(folder_path):
         shutil.rmtree(folder_path)
         print(f"Deleted folder: {folder_path}")
+        print('Current objects in the folder:', os.listdir('media/library/objects'))

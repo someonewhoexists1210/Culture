@@ -3,11 +3,12 @@ from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
-from .models import LibraryCategory, LibraryObject
+from .models import LibraryCategory, LibraryObject, Message, Conversation
 from .forms import  LibraryObjectForm, CustomUserCreationForm
 from django.contrib.auth import authenticate, login as auth_login
 from django.contrib.auth import logout as auth_logout
 import requests
+from django.conf import settings
 
 def home(request):
     objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5].values('title', 'uniqueID')
@@ -33,7 +34,7 @@ def library(request, pk):
         return JsonResponse({'objectsToDisplay': objects_list})
     category, *subcategories = pk.split('-')
     if category:
-        objectsToDisplay = LibraryObject.objects.filter(category__name=category)
+        objectsToDisplay = LibraryObject.objects.filter(category__name=category, status='APPROVED')
     if subcategories:
         subcategories = list(map(lambda x: x.upper(), subcategories))
         if subcategories[0]:
@@ -47,10 +48,33 @@ def library(request, pk):
     objects_list = list(objectsToDisplay.distinct().order_by('-views').values())
     return JsonResponse({'objectsToDisplay': objects_list})
 
+@login_required(login_url=reverse_lazy('core:login'))
 def detail(request, pk):
     artefact = get_object_or_404(LibraryObject, uniqueID=pk)
     return render(request, 'detail.html', {'artefact': artefact})
 
+def convos(request, id):
+    if id == 'all':
+        if Conversation.objects.filter(user=request.user, content=None).exists():
+            conversation = Conversation.objects.get(user=request.user, content=None)
+        else:
+            return JsonResponse({'messages': []})
+        print(str(conversation))
+    else:
+        id = int(id)
+        obj = LibraryObject.objects.get(uniqueID=id)
+        if Conversation.objects.filter(content=obj, user=request.user).exists():
+            conversation = Conversation.objects.get(content=obj, user=request.user)
+        else:
+            return JsonResponse({'messages': []})
+    
+    if 'conversation' in locals():
+        messages = list(Message.objects.filter(conversation=conversation).values('message', 'ai_response', 'timestamp'))
+        return JsonResponse({'messages': messages})
+    else:
+        return JsonResponse({'messages': []})
+
+@login_required(login_url=reverse_lazy('core:login'))
 def upload(request):
     if request.method == 'POST':
         library_object_form = LibraryObjectForm(request.POST, request.FILES)
@@ -61,7 +85,8 @@ def upload(request):
             library_object.user = request.user
             library_object.save()
 
-            folder_path = os.path.join('media/library/objects', str(library_object.uniqueID), 'content')
+            folder_path = os.path.join(settings.MEDIA_ROOT, f'library/objects/{library_object.uniqueID}/content')
+            print(folder_path)
             os.makedirs(folder_path, exist_ok=True)
             for file in files:
                 file_path = os.path.join(folder_path, file.name)
