@@ -42,41 +42,33 @@ function showSubcategories(event) {
         let url = `/library/${clicked.innerText}`;
         getObjs(url);
     } else {            
-        document.getElementById('subcategory-section').style.display = 'none';
         clicked = null;
-        let url = `/library/all`;
-        getObjs(url);
+        update();
+    }
+}
 
+function update(){
+    let era = document.getElementById('era').value;
+    let region = document.getElementById('region').value;
+    let style = document.getElementById('style').value;
+
+    if (!clicked){
+        let url = `/library/all-${era}-${region}-${style}`;
+        getObjs(url);
+    }
+    else{
+        let url = `/library/${clicked.innerText}-${era}-${region}-${style}`;
+        getObjs(url);
     }
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    document.getElementById('era').onchange = function() {
-        let era = document.getElementById('era').value;
-        let region = document.getElementById('region').value;
-        let style = document.getElementById('style').value;
 
-        let url = `/library/${clicked.innerText}-${era}-${region}-${style}`;
-        getObjs(url);
-    }
-    document.getElementById('region').onchange = function() {
-        let era = document.getElementById('era').value;
-        let region = document.getElementById('region').value;
-        let style = document.getElementById('style').value;
+    
 
-        let url = `/library/${clicked.innerText}-${era}-${region}-${style}`;
-        getObjs(url);
-    }
-    document.getElementById('style').onchange = function() {
-        let era = document.getElementById('era').value;
-        let region = document.getElementById('region').value;
-        let style = document.getElementById('style').value;
 
-        let url = `/library/${clicked.innerText}-${era}-${region}-${style}`;
-        getObjs(url);
-    }
+    document.getElementById('era').onchange = update;
+    document.getElementById('region').onchange = update;
+    document.getElementById('style').onchange = update;
 
-    function openChatbot() {
-        alert('Chatbot opened! Ask your questions.');
-    }
 });

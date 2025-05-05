@@ -7,7 +7,6 @@
     <title>Library Tab - Cultural Hub</title>
     <link rel="stylesheet" href="{% static 'css/library.css' %}">
     <script src="{% static "js/library.js" %}"></script>
-
 </head>
 <body>
     <div class="library-page">
@@ -25,7 +24,7 @@
             </div>
         </div>
 
-        <div class="subcategory-section" id="subcategory-section" style="display: none;">
+        <div class="subcategory-section" id="subcategory-section">
             <div class="subcategory-filters">
                 <div>
                     <span>Filter by Era:</span>
@@ -75,7 +74,7 @@
 
     <button class="menu-tab" onclick="location.href='{% url 'core:home' %}'">Home</button>
 
-    <button class="chatbot-button" onclick="openChatbot()">Chat with AI</button>
+    {% include 'chat.html' %}
 
 </body>
 </html>

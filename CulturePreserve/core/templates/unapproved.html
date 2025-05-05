@@ -24,9 +24,11 @@
         <div id="error">
             <p>{{ error }}</p>
         </div>
-        <p>Try fixing the error in you upload and submit again.</p>
+        <p>Try fixing the error in your upload and submit again.</p>
         <p>If you believe this is an error, please contact us at <a href='mailto:culturepreserve1@gmail.com'>culturepreserve1@gmail.com</a></p>
         <a href="{% url 'core:home' %}" class="button">Go to Home</a>
     </div>
+
+    {% include "chat.html" %}
 </body>
 </html>

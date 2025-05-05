@@ -1,23 +1,24 @@
 from io import BytesIO
 from django.http import JsonResponse
 from django.urls import reverse_lazy
-from core.models import Conversation, LibraryObject, UploadedFile, Summary, Message
+from core.models import Conversation, LibraryObject, RejectDetail, UploadedFile, Summary, Message
 from openai import OpenAI
-from PIL import Image
 from langdetect import detect
 from langdetect.lang_detect_exception import LangDetectException
 from dotenv import load_dotenv
-from django.conf import settings
-import base64, json, pymupdf, subprocess, os, pytesseract, ghostscript
-import requests
+import base64, json, subprocess, os, pymupdf
+from requests.exceptions import ConnectionError
+from PIL import Image
+from .validation import compare_uploaded_file
 
 load_dotenv('.env')
+
+max_width, max_height = 1920, 1080
 
 bot_name = "CulturalBot"
 
 GHOSTSCRIPT_PATH = os.getenv("GHOSTSCRIPT_PATH")
 os.environ["PATH"] += os.pathsep + os.path.dirname(GHOSTSCRIPT_PATH)
-pytesseract.pytesseract.tesseract_cmd = os.getenv("TESSERACT_PATH")
 
 
 def image_to_base64(image_path):
@@ -44,24 +45,21 @@ def optimize_pdf(input_file):
 
     args = [
         "ps2pdf",
-        "-sDEVICE=pdfwrite",
         "-dCompatibilityLevel=1.4",
         "-dPDFSETTINGS=/ebook", 
         "-dNOPAUSE",
         "-dQUIET",
         "-dBATCH",
-        f"-sOutputFile={temp_output_file}",
         input_file,
+        temp_output_file,
     ]
 
-    gs_args = [a.encode("utf-8") for a in args]
-
     try:
-        ghostscript.Ghostscript(*gs_args)
+        subprocess.run(args, check=True)
         os.replace(temp_output_file, input_file)
-        print(f"Optimized PDF has replaced the original: {input_file}")
-    except ghostscript.GhostscriptError as e:
-        print(f"Error optimizing PDF: {e}")
+        print(f"Optimized PDF: {input_file}")
+    except subprocess.CalledProcessError as e:
+        print(f"Ghostscript error: {e}")
         if os.path.exists(temp_output_file):
             os.remove(temp_output_file)
     except Exception as e:
@@ -69,50 +67,51 @@ def optimize_pdf(input_file):
         if os.path.exists(temp_output_file):
             os.remove(temp_output_file)
 
-
-def extract_text_from_pdf(file_path):
+def pdf_analysis(file_path):
     """
     Extract text from a PDF file. Use OCR for non-text PDFs.
     """
     optimize_pdf(file_path)
+    
     try:
         pdf_document = pymupdf.open(file_path)
-        text = ""
-
+        pdf_data = []
         for page_num in range(len(pdf_document)):
-            page = pdf_document[page_num]
-            page_text = page.get_text()
-            pix = page.get_pixmap(dpi=300)
-            img = Image.open(BytesIO(pix.tobytes("png")))
-            print("Extracted text from image.")
-            text += f'\n Page {page_num + 1} Text: {page_text if page_text else ""} |Extracted text from OCR: {pytesseract.image_to_string(img)}'
+            page = pdf_document.load_page(page_num)
+            pix = page.get_pixmap(matrix=pymupdf.Matrix(2, 2))
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+            buffered = BytesIO()
+            img.save(buffered, format="JPEG")
+            pdf_data.append(base64.b64encode(buffered.getvalue()).decode("utf-8"))
         pdf_document.close()
-        print("Extracted text from PDF: \n ", text)
-        return text
 
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {"role": "system", "content": "You are a PDF content analyzer."},
+                {"role": "user", "content": 'Analyze the following PDF content for cultural significance and provide a detailed analysis of mainly what is in the pdf only. Give at max 1000 words.'},
+                {"role": "user", "content": [{"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image}"}} for image in pdf_data]},
+            ],
+            max_tokens=1500,
+            temperature=0.0,
+        )
+        
+        analysis = response.choices[0].message.content
+        return analysis
     except Exception as e:
         return f"Error extracting text from PDF: {str(e)}"
 
-def extract_text_from_image(file_path):
-    """Perform OCR on an image file."""
-    try:
-        image = Image.open(file_path)
-        text = pytesseract.image_to_string(image)
-        print("Extracted text from image: \n ", text)
-        return text
-    except Exception as e:
-        return f"Error extracting text from image: {str(e)}"
 
 
 def process_video(file_path):
     """Process a video to generate an overall description."""
 
-    def extract_optimized_frames(video_path, output_dir, scene_threshold=0.5, fps=0.5):
+    def extract_optimized_frames(video_path, output_dir, scene_threshold=0.5, fps=0.1):
         """Extract optimized frames using scene detection and interval-based fallback."""
 
         
 
-        ffmpeg_path = os.path.abspath('C:\\Users\\darsh\\OneDrive\\Desktop\\Coding\\Culture\\ffmpeg-7.1-essentials_build\\bin\\ffmpeg.exe')
+        ffmpeg_path = os.getenv('FFMPEG_PATH')
 
         # Normalize paths
         video_path = os.path.abspath(video_path)
@@ -145,7 +144,6 @@ def process_video(file_path):
         )
         audio_file.close()
         transcription = ' '.join(transcription.strip().split(' '))
-        print("Transcribed audio content: \n", transcription)
 
         return transcription
 
@@ -157,12 +155,31 @@ def process_video(file_path):
         extract_optimized_frames(file_path, temp_dir)
         audio_text = transcribe_audio(file_path)
         image_text = ""
-        for i, image_name in enumerate(os.listdir("temporary/process/frames")):
-            image_path = os.path.join("temporary/process/frames", image_name)
-            image_text += f"Frame {i}: " + classify_image(image_path, 'png') + "\n"
+
+        try:
+            response = client.chat.completions.create(
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": [
+                        {'type': 'text', 'text': "You are a cultural content analyzer."}
+                    ]},
+                    {"role": "user", "content": [
+                        {'type': 'text', 'text': f"Attached are multiple frames of a video.Give a overall description of the video in about 120 words"}
+                    ]},
+                ] + [{'role': 'user', 'content': 
+                      [
+                        {'type': 'image_url', 'image_url': {'url': f"data:image/png;base64,{image}"}} for image in [image_to_base64(os.path.join(temp_dir, f)) for f in os.listdir(temp_dir)]
+                    ]
+                      
+                    }]
+            )
+            image_text = response.choices[0].message.content
+        except Exception as e:
+            print(f"Error processing video: {str(e)}")
+            return f"Error processing video: {str(e)}"
+        
 
         combined_text = f"Audio: {audio_text}\n Frame descriptions: {image_text}"
-        print("Processed video content: \n", combined_text)
         
         for root, dirs, files in os.walk(temp_dir, topdown=False):
             for name in files:
@@ -178,7 +195,7 @@ def process_video(file_path):
 
 
 
-def classify_image(file_path, file_type):
+def classify_image(file_path, file_type, detail=True):
     """Classify image content with GPT."""
     image = image_to_base64(file_path)
     response = client.chat.completions.create(
@@ -188,14 +205,13 @@ def classify_image(file_path, file_type):
                 {'type': 'text', 'text': "You are a cultural content analyzer."}
             ]},
             {"role": "user", "content": [
-                {'type': 'text', 'text': f"Analyze the following image for cultural significance: Give only detailed description in at max 250 words and use no other words."},
+                {'type': 'text', 'text': f"Analyze the following image for cultural significance: Give only {"detailed" if detail else 'around 20 words with very very brief'} description in at max 250 words and use no other words."},
                 {'type': 'image_url', "image_url": {"url": f"data:image/{file_type};base64,{image}"}},
             ]},
         ],
         max_tokens=150,
     )
     re = response.choices[0].message.content
-    print("Classified image content: \n", re)
     return re
 
 def check_for_inappropriate_content(text, topic=''):
@@ -204,7 +220,7 @@ def check_for_inappropriate_content(text, topic=''):
     prompt = f"""
     Review the following content {text}:
 
-    - Is the content appropriate?.
+    - Is the content appropriate?. Check if it is appropriate for a cultural preservation content library.
     - If yes, check if "{topic}" is a valid cultural topic and if the topic is related to the content.
     - If no, tell why it's inappropriate.
 
@@ -233,7 +249,6 @@ def check_for_inappropriate_content(text, topic=''):
         response_content = response.choices[0].message.content
         cleaned_response = response_content.strip('```json\n').strip('```').strip()
         response_json = json.loads(cleaned_response)
-        print("Inappropriate content check response: \n", cleaned_response)
         return response_json
     except json.JSONDecodeError as e:
         raise ValueError(f"JSON decode error: {str(e)}")
@@ -241,19 +256,13 @@ def check_for_inappropriate_content(text, topic=''):
 def process_uploaded_files(request, content_id):
     """Process all files in a provided folder."""
     content_entry = LibraryObject.objects.get(uniqueID=content_id)
-    folder_path = os.path.join(settings.MEDIA_ROOT, 'library/objects/' + str(content_id) + '/content')
-
-
-    print(f"Processing files in folder: {folder_path}")
-    if not folder_path or not os.path.exists(folder_path):
-        print("Invalid folder path.")
-        return JsonResponse({"error": "Invalid folder path."}, status=500)
 
     try:
         allcontent = []
-        for file_name in os.listdir(folder_path):
-            file_path = os.path.join(folder_path, file_name)
-            print(f"Processing file: {file_path}")
+        files = content_entry.files.all()
+        for file in files:
+            file_path = file.file.path
+            file_name = file.file.name
             if not os.path.isfile(file_path):
                 continue
 
@@ -261,7 +270,7 @@ def process_uploaded_files(request, content_id):
             processed_content = None
 
             if file_type == "pdf":
-                processed_content = extract_text_from_pdf(file_path)
+                processed_content = pdf_analysis(file_path)
             elif file_type in {"jpg", "jpeg", "png"}:
                 processed_content = classify_image(file_path, file_type)
             elif file_type in {"mp4", "avi", "mov"}:
@@ -271,22 +280,22 @@ def process_uploaded_files(request, content_id):
                     processed_content = file.read()
 
             
-            url = request.build_absolute_uri(reverse_lazy('filevalidation:validate_file'))
-            with open(file_path, 'rb') as f:
-                response = requests.post(url, files={'file': f})
-            if response.status_code != 200:
-                print(f"Error calling URL: {response.status_code} - {response.text}")
-            else:
-                print(f"URL called successfully: {response.text}")
-                res = response.json()
-                print(f"Response: {res['message']}")
-                scores = map(lambda x: x >=0.9, list(res['scores']))
-                if any(scores):
-                    print(f"File {file_name} is similar to existing files.")
-                    return JsonResponse({"error": "File is similar to existing files."}, status=400)
+            if "Error" in processed_content:
+                return JsonResponse({"error": processed_content}, status=500)
 
-            if not processed_content:
-                continue
+                
+            res = compare_uploaded_file(file.file)
+
+            if res['error']:
+                print(f"Error validating file: {res['error']}")
+                return JsonResponse({"error": res['error']}, status=400)
+            scores = list(map(lambda x: x[1] >=0.95, list(res['scores'])))
+            if any(scores):
+                content_entry.status = "REJECTED"
+                content_entry.save()
+                RejectDetail.objects.create(file=file, reason=f"File was too similar to {scores.count(True)} files already on the library.")
+                return JsonResponse({"error": "File is similar to existing files."}, status=400)
+
 
             allcontent.append(f"\n--- File: {file_name} ({file_type}) ---\n{processed_content}")
 
@@ -294,10 +303,12 @@ def process_uploaded_files(request, content_id):
             if inappropriate['appropriate'] == "False":
                 content_entry.status = "REJECTED"
                 content_entry.save()
+                RejectDetail.objects.create(file=file, reason=inappropriate['explanation'])
                 return JsonResponse({"error": "Inappropriate content detected.", 'response': inappropriate}, status=400)
             if inappropriate['topic'] == "False":
                 content_entry.status = "REJECTED"
                 content_entry.save()
+                RejectDetail.objects.create(file=file, reason=inappropriate['explanation2'])
                 return JsonResponse({"error": "Invalid cultural topic detected.", 'response': inappropriate}, status=400)
 
             try:
@@ -305,20 +316,15 @@ def process_uploaded_files(request, content_id):
             except LangDetectException:
                 detected_language = "unknown"
 
-            print(f"Detected language: {detected_language}")
-
-            UploadedFile.objects.create(
-                content=content_entry,
-                file_name=file_name,
-                file_type=file_type,
-                processed_content=processed_content,
-                language=detected_language 
-            )
+            file.processed_content = processed_content
+            file.language = detected_language
+            file.save()
 
         if not allcontent:
             content_entry.status = "REJECTED"
             content_entry.save()
             return JsonResponse({"error": "No valid files found."}, status=400)
+
 
         if len(allcontent) == 1:
             response = client.chat.completions.create(
@@ -337,8 +343,8 @@ def process_uploaded_files(request, content_id):
             try:
                 resp = json.loads(resp)
                 score = float(resp['score'])
-                print("Single content similarity score: ", score)
-                print("Reason: ", resp['reason'])
+                reason = resp['reason']
+                print(score, reason)
             except json.JSONDecodeError as e:
                 return JsonResponse({"error": f"JSON decode error: {str(e)}"}, status=500)
             
@@ -359,15 +365,15 @@ def process_uploaded_files(request, content_id):
             try:
                 resp = json.loads(resp)
                 score = float(resp['score'])
-                print("Multiple content similarity score: ", score)
-                print("Reason: ", resp['reason'])
+                reason = resp['reason']
+                
             except json.JSONDecodeError as e:
                 return JsonResponse({"error": f"JSON decode error: {str(e)}"}, status=500)
-
 
         if score < 0.5:
             content_entry.status = "REJECTED"
             content_entry.save()
+            RejectDetail.objects.create(file=file, reason=f'Similarity score given: {score * 100} Reason: {reason}')
             return JsonResponse({"error": "File(s) are not closely related or not related to title and selected categories."}, status=400)
         
         content_entry.status = "APPROVED"
@@ -375,8 +381,8 @@ def process_uploaded_files(request, content_id):
         return JsonResponse({"message": "Files processed successfully."}, status=200)
 
     except Exception as e:
-        print(f"Error processing files: {str(e)}")
-
+        if isinstance(e, ConnectionError):
+            return JsonResponse({"error": "Connection error. Please try again later."}, status=500)
         return JsonResponse({"error": str(e)}, status=500)
 
 def generate_combined_explanation(request, content_id):
@@ -387,6 +393,7 @@ def generate_combined_explanation(request, content_id):
     content_entry = LibraryObject.objects.get(uniqueID=content_id)
     if Summary.objects.filter(content=content_entry, age=user_age).exists():
         summary = Summary.objects.get(content=content_entry, age=user_age)
+        print('Summary found from cache')
         return JsonResponse({'Summary': summary.summary, 'Significance': summary.significance, 'Fact': summary.facts}, status=200)
 
     files = content_entry.files.all()
@@ -394,7 +401,8 @@ def generate_combined_explanation(request, content_id):
     combined_content = ""
 
     for file in files:
-        combined_content += f"\n--- File: {file.file_name} ({file.file_type}) ---\n"
+        name = file.file.name.split("/")[-1]
+        combined_content += f"\n--- File: {name.split('.')[0]} ({name.split('.')[1]}) ---\n"
         combined_content += file.processed_content or ""
 
     prompt = f"""
@@ -470,14 +478,13 @@ def conversation(request):
         
 
         previous_messages = list(Message.objects.filter(conversation=conversation).order_by('-timestamp')[:5].values('message', 'ai_response'))
-        print(previous_messages)
 
         content_entry = LibraryObject.objects.get(uniqueID=content_id)
         cultural_context = content_entry.description + ". "
         
         matched_files = []
         for artefact_file in UploadedFile.objects.filter(content=content_entry):
-            if artefact_file.file_name.lower() in user_message.lower():
+            if artefact_file.file_name.lower() in user_message.lower() or artefact_file.file_ in user_message.lower():
                 matched_files.append(artefact_file)
 
         if matched_files != []:
@@ -485,13 +492,6 @@ def conversation(request):
                 cultural_context += (
                     f"The file '{file.file_name}' contains the following details: {file.processed_content}. "
                 )
-        else:
-            keywords = ['inscription', 'document', 'chapter', 'detail', 'text']
-            if any(keyword in user_message.lower() for keyword in keywords):
-                answer = "I'm sorry, I couldn't find any relevant details in the provided files."
-                Message.objects.create(conversation=conversation, message=user_message, ai_response=answer)
-                return JsonResponse({'response': answer})
-                
 
         prompt = (
             "You are a cultural artefact expert who inspires curiosity. "
@@ -557,3 +557,4 @@ def conversation(request):
 
             Message.objects.create(conversation=conversation, message=question, ai_response=answer)
             return JsonResponse({'response': answer})
+        return JsonResponse({'error': 'User not authenticated.'}, status=401)

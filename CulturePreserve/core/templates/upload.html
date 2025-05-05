@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cultural Upload</title>
     <link rel="stylesheet" href="{% static 'css/upload.css' %}">
-
 </head>
 <body>
     <h1>Upload Cultural Content!</h1>
@@ -54,15 +53,10 @@
             <button type="submit" id='submit'>Submit</button>
         </div>
     </form>     
-    
-     <!-- Navigation Buttons -->
-     <button class="chatbot-button" onclick="openChatbot()">Chat with AI</button>
-     <button class="home-button" onclick="location.href='../HTML Files/Home_page.html'">Home</button>
+
+    {% include "chat.html" %}
+
+     <a href="{% url "core:home" %}"><button class="home-button">Home</button></a>
  
-     <script>
-         function openChatbot() {
-             alert('Chatbot opened! Ask your questions.');
-         }
-     </script>
 </body>
 </html>

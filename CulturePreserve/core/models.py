@@ -1,8 +1,6 @@
-import random, os, shutil
+import random, os
 from django.db import models
 from django.urls import reverse
-from django.db.models.signals import post_delete
-from django.dispatch import receiver
 from django.contrib.auth.models import BaseUserManager, AbstractBaseUser
 from django.contrib.auth.models import PermissionsMixin
 from django.core.validators import MaxValueValidator
@@ -72,6 +70,7 @@ class LibraryObject(models.Model):
         ('PENDING', 'Pending'),
         ('APPROVED', 'Approved'),
         ('REJECTED', 'Rejected'),
+        ('ERRORED', 'Error'),
     ]
     ERA_CHOICES = [
         ('VEDIC', 'Vedic'),
@@ -104,22 +103,13 @@ class LibraryObject(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     views = models.IntegerField(default=0)
+    viewers = models.ManyToManyField(CustomUser, related_name='viewed_objects', blank=True)
 
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='PENDING')
 
     class Meta:
         verbose_name_plural = 'Library Objects'
         
-
-    def delete(self, *args, **kwargs):
-        print(self.thumbnail.path)
-        if os.path.exists(self.thumbnail.path):
-            os.remove(self.thumbnail.path)
-        for file in self.files.all():
-            if os.path.exists(file.file.path):
-                os.remove(file.file.path)
-        super().delete(*args, **kwargs)
-
     def __str__(self):
         return str(self.uniqueID)
 
@@ -128,14 +118,30 @@ class LibraryObject(models.Model):
 
 class UploadedFile(models.Model):
     content = models.ForeignKey(LibraryObject, related_name="files", on_delete=models.CASCADE)
-    file_name = models.CharField(max_length=255)
-    file_type = models.CharField(max_length=50)
     processed_content = models.TextField(null=True, blank=True)
     language = models.CharField(max_length=50, default='en')
     uploaded_at = models.DateTimeField(auto_now_add=True)
+    file = models.FileField(upload_to=library_content_upload)
+
+    @property
+    def file_name(self):
+        return os.path.basename(self.file.name)
+
+    @property
+    def file_path(self):
+        return self.file.path
+
 
     def __str__(self):
-        return self.file_name
+        return self.file.name.split('/')[-1]
+    
+class RejectDetail(models.Model):
+    file = models.ForeignKey(UploadedFile, related_name="rejectdetails", on_delete=models.CASCADE)
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Rejection of {self.file.file.name} of {self.file.content.title}"
     
 
 class Summary(models.Model):
@@ -145,6 +151,9 @@ class Summary(models.Model):
     significance = models.TextField()
     facts = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)    
+
+    class Meta:
+        verbose_name_plural = 'Summaries'
 
     def __str__(self):
         return self.content.title
@@ -166,11 +175,3 @@ class Message(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     
-@receiver(post_delete, sender=LibraryObject)
-def delete_library_object_folder(sender, instance, **kwargs):    
-    folder_path = os.path.join('media/library/objects', str(instance.uniqueID))
-    
-    if os.path.exists(folder_path):
-        shutil.rmtree(folder_path)
-        print(f"Deleted folder: {folder_path}")
-        print('Current objects in the folder:', os.listdir('media/library/objects'))

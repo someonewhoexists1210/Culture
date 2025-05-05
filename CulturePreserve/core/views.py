@@ -1,14 +1,14 @@
-import os, json
-from django.http import JsonResponse
+import json, requests
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
-from .models import LibraryCategory, LibraryObject, Message, Conversation
+from .models import LibraryCategory, LibraryObject, Message, Conversation, CustomUser
 from .forms import  LibraryObjectForm, CustomUserCreationForm
 from django.contrib.auth import authenticate, login as auth_login
 from django.contrib.auth import logout as auth_logout
-import requests
-from django.conf import settings
+from django.template.loader import get_template
+
 
 def home(request):
     objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5].values('title', 'uniqueID')
@@ -18,7 +18,6 @@ def search(request):
     query = request.GET.get('term')
     if query:
         objectsToDisplay = LibraryObject.objects.filter(title__icontains=query, status='APPROVED').values('title', 'uniqueID')[:10]
-        print(objectsToDisplay)
         objectsToDisplay = [{'label': obj['title'], 'value': obj['uniqueID']} for obj in objectsToDisplay]
         return JsonResponse(objectsToDisplay, safe=False)
     return JsonResponse([], safe=False)
@@ -33,7 +32,9 @@ def library(request, pk):
         objects_list = list(LibraryObject.objects.filter(status='APPROVED').order_by('-views').values())
         return JsonResponse({'objectsToDisplay': objects_list})
     category, *subcategories = pk.split('-')
-    if category:
+    if category == 'all':
+        objectsToDisplay = LibraryObject.objects.filter(status='APPROVED')
+    else:
         objectsToDisplay = LibraryObject.objects.filter(category__name=category, status='APPROVED')
     if subcategories:
         subcategories = list(map(lambda x: x.upper(), subcategories))
@@ -51,15 +52,21 @@ def library(request, pk):
 @login_required(login_url=reverse_lazy('core:login'))
 def detail(request, pk):
     artefact = get_object_or_404(LibraryObject, uniqueID=pk)
+    if request.user != artefact.user and request.user not in artefact.viewers.all():
+        artefact.views += 1
+        artefact.viewers.add(request.user)
+        artefact.save()
     return render(request, 'detail.html', {'artefact': artefact})
 
 def convos(request, id):
+    if not request.user.is_authenticated or isinstance(request.user, CustomUser) == False:
+        return HttpResponse(status=401)
+
     if id == 'all':
         if Conversation.objects.filter(user=request.user, content=None).exists():
             conversation = Conversation.objects.get(user=request.user, content=None)
         else:
             return JsonResponse({'messages': []})
-        print(str(conversation))
     else:
         id = int(id)
         obj = LibraryObject.objects.get(uniqueID=id)
@@ -74,7 +81,7 @@ def convos(request, id):
     else:
         return JsonResponse({'messages': []})
 
-@login_required(login_url=reverse_lazy('core:login'))
+@login_required()
 def upload(request):
     if request.method == 'POST':
         library_object_form = LibraryObjectForm(request.POST, request.FILES)
@@ -85,26 +92,21 @@ def upload(request):
             library_object.user = request.user
             library_object.save()
 
-            folder_path = os.path.join(settings.MEDIA_ROOT, f'library/objects/{library_object.uniqueID}/content')
-            print(folder_path)
-            os.makedirs(folder_path, exist_ok=True)
             for file in files:
-                file_path = os.path.join(folder_path, file.name)
-                with open(file_path, 'wb+') as destination:
-                    for chunk in file.chunks():
-                        destination.write(chunk)
-
+                library_object.files.create(file=file)
+                
             a = requests.get(request.build_absolute_uri(reverse_lazy('aiApp:process_uploaded_files', kwargs={'content_id': library_object.uniqueID}))) 
             if a.status_code != 200:   
                 if a.status_code == 400:
-                    print('Recieved: ', a.json())
                     library_object.rejected_reason = a.json()['error']
-                    print('Rejected reason: ', library_object.rejected_reason)
                     library_object.status = 'REJECTED'
                     library_object.save()
                     return redirect('core:unsuccessful', id=library_object.uniqueID)
                 else:
-                    return redirect('core:error', error=500)
+                    print('Error:', a.status_code, a.text)
+                    library_object.status = 'ERROR'
+                    library_object.save()
+                    return redirect('core:error', error=a.status_code)
             return redirect('core:success')
 
     else:
@@ -132,6 +134,7 @@ def success(request):
     return render(request, 'success.html')
 
 def login(request):
+    print('visit')
     if request.method == 'POST':
         username = request.POST.get('username')
         user = authenticate(request, username=username)
@@ -141,6 +144,8 @@ def login(request):
         else:
             return render(request, 'login.html', {'error': 'Invalid username or password'})
 
+    print('visit2')
+    print(get_template('login.html').origin)
     return render(request, 'login.html')
 
 def register(request):
@@ -155,6 +160,7 @@ def register(request):
         form = CustomUserCreationForm()
 
     return render(request, 'register.html', {'form': form})
+
 @login_required(login_url=reverse_lazy('core:login'))
 def logout(request):
     auth_logout(request)
