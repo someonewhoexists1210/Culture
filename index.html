@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+
+
+    <form id="uploadForm" enctype="multipart/form-data">
+        <label for="title">Title:</label><br>
+        <input type="text" id="title" name="title" required><br><br>
+
+        <label for="description">Description:</label><br>
+        <textarea id="description" name="description" required></textarea><br><br>
+
+        <label for="category">Category ID:</label><br>
+        <input type="text" id="category" name="category" required><br><br>
+
+        <label for="era">Era (e.g., VEDIC, MEDIEVAL):</label><br>
+        <input type="text" id="era" name="era" required><br><br>
+
+        <label for="region">Region (e.g., NORTH, SOUTH):</label><br>
+        <input type="text" id="region" name="region" required><br><br>
+
+        <label for="style">Style (e.g., MODERN, CLASSICAL):</label><br>
+        <input type="text" id="style" name="style" required><br><br>
+
+        <label for="author">Author:</label><br>
+        <input type="text" id="author" name="author" required><br><br>
+
+        <label for="thumbnail">Thumbnail (Image Only):</label><br>
+        <input type="file" id="thumbnail" name="thumbnail" accept="image/*" required><br><br>
+
+        <label for="files">Files (Multiple Uploads Supported):</label><br>
+        <input type="file" id="files" name="files" multiple required><br><br>
+
+        <button type="submit">Upload</button>
+        </form>
+
+    <script>
+        
+    </script>
+    <script src="scripts.js"></script>
+</form>
+
+</body>
+</html>

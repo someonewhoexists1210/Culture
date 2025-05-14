@@ -42,6 +42,8 @@ client = OpenAI(
 
 def optimize_pdf(input_file):
     temp_output_file = "temp_optimized.pdf"
+    if not os.path.isfile(input_file):
+        raise FileNotFoundError(f"Input file not found: {input_file}")
 
     args = [
         "ps2pdf",

@@ -1,167 +1,168 @@
-import json, requests
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, render, redirect
-from django.contrib.auth.decorators import login_required
+from rest_framework.views import APIView
+from rest_framework.generics import ListAPIView, RetrieveAPIView, CreateAPIView
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated
+from rest_framework.exceptions import NotFound
+from rest_framework import status
+
+from django.shortcuts import get_object_or_404
 from django.urls import reverse_lazy
-from .models import LibraryCategory, LibraryObject, Message, Conversation, CustomUser
-from .forms import  LibraryObjectForm, CustomUserCreationForm
-from django.contrib.auth import authenticate, login as auth_login
-from django.contrib.auth import logout as auth_logout
-from django.template.loader import get_template
 
+from .filters import LibraryObjectFilter
+from .serializers import *
+from .models import LibraryObject
 
-def home(request):
-    objs = LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5].values('title', 'uniqueID')
-    return render(request, 'index.html', {'trending': json.dumps(list(objs))})
+from django_filters.rest_framework import DjangoFilterBackend
+import requests
 
-def search(request):
-    query = request.GET.get('term')
-    if query:
-        objectsToDisplay = LibraryObject.objects.filter(title__icontains=query, status='APPROVED').values('title', 'uniqueID')[:10]
-        objectsToDisplay = [{'label': obj['title'], 'value': obj['uniqueID']} for obj in objectsToDisplay]
-        return JsonResponse(objectsToDisplay, safe=False)
-    return JsonResponse([], safe=False)
+from rest_framework_simplejwt.tokens import RefreshToken
+from django.contrib.auth import get_user_model
 
-def libraryhome(request):
-    categories = LibraryCategory.objects.all()
-    objectsToDisplay = LibraryObject.objects.filter(status="APPROVED").order_by('-views')
-    return render(request, 'library.html', {'categories': categories, 'objects': objectsToDisplay.distinct()})
+User = get_user_model()
 
-def library(request, pk):
-    if pk == 'all':
-        objects_list = list(LibraryObject.objects.filter(status='APPROVED').order_by('-views').values())
-        return JsonResponse({'objectsToDisplay': objects_list})
-    category, *subcategories = pk.split('-')
-    if category == 'all':
-        objectsToDisplay = LibraryObject.objects.filter(status='APPROVED')
-    else:
-        objectsToDisplay = LibraryObject.objects.filter(category__name=category, status='APPROVED')
-    if subcategories:
-        subcategories = list(map(lambda x: x.upper(), subcategories))
-        if subcategories[0]:
-            objectsToDisplay = objectsToDisplay.filter(era=subcategories[0])
-        if subcategories[1]:
-            objectsToDisplay = objectsToDisplay.filter(region=subcategories[1])
-        if subcategories[2]:
-            objectsToDisplay = objectsToDisplay.filter(style=subcategories[2])
+class TrendingLibraryObjectsAPIView(ListAPIView):
+    serializer_class = TrendingSerializer
 
+    def get_queryset(self):
+        return LibraryObject.objects.filter(status='APPROVED').order_by('-views')[:5]
 
-    objects_list = list(objectsToDisplay.distinct().order_by('-views').values())
-    return JsonResponse({'objectsToDisplay': objects_list})
+class SearchLibraryObjectsAPIView(ListAPIView):
+    serializer_class = TrendingSerializer
 
-@login_required(login_url=reverse_lazy('core:login'))
-def detail(request, pk):
-    artefact = get_object_or_404(LibraryObject, uniqueID=pk)
-    if request.user != artefact.user and request.user not in artefact.viewers.all():
-        artefact.views += 1
-        artefact.viewers.add(request.user)
-        artefact.save()
-    return render(request, 'detail.html', {'artefact': artefact})
+    def get_queryset(self):
+        query = self.request.query_params.get('query', '')
+        print(query)
+        if not query:
+            return LibraryObject.objects.none()
+        return LibraryObject.objects.filter(title__startswith = query, status='APPROVED').order_by('-views')[:5]
 
-def convos(request, id):
-    if not request.user.is_authenticated or isinstance(request.user, CustomUser) == False:
-        return HttpResponse(status=401)
+class LibraryObjectFilteredAPIView(ListAPIView):
+    queryset = LibraryObject.objects.filter(status='APPROVED').order_by('-views')
+    serializer_class = LibraryObjectSerializer
+    filter_backends = [DjangoFilterBackend]
+    filterset_class = LibraryObjectFilter
 
-    if id == 'all':
-        if Conversation.objects.filter(user=request.user, content=None).exists():
-            conversation = Conversation.objects.get(user=request.user, content=None)
-        else:
-            return JsonResponse({'messages': []})
-    else:
-        id = int(id)
-        obj = LibraryObject.objects.get(uniqueID=id)
-        if Conversation.objects.filter(content=obj, user=request.user).exists():
-            conversation = Conversation.objects.get(content=obj, user=request.user)
-        else:
-            return JsonResponse({'messages': []})
+class DetailObject(RetrieveAPIView):
+    queryset = LibraryObject.objects.all()
+    serializer_class = LibraryObjectSerializer
+    lookup_field = 'uniqueID'
+    permission_classes = [IsAuthenticatedOrReadOnly]
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+
+        if request.user.is_authenticated:
+            if request.user != instance.user and request.user not in instance.viewers.all():
+                instance.viewers.add(request.user)
+                instance.views = instance.views + 1
+                instance.save(update_fields=['views'])
+
+        return super().retrieve(request, *args, **kwargs)
     
-    if 'conversation' in locals():
-        messages = list(Message.objects.filter(conversation=conversation).values('message', 'ai_response', 'timestamp'))
-        return JsonResponse({'messages': messages})
-    else:
-        return JsonResponse({'messages': []})
+class ConversationMessagesView(ListAPIView):
+    serializer_class = MessageSerializer
+    permission_classes = [IsAuthenticated]
 
-@login_required()
-def upload(request):
-    if request.method == 'POST':
-        library_object_form = LibraryObjectForm(request.POST, request.FILES)
-        files = request.FILES.getlist('files')
+    def get_queryset(self):
+        user = self.request.user
+        conversation_id = self.kwargs.get('id')
 
-        if library_object_form.is_valid():
-            library_object = library_object_form.save(commit=False)
-            library_object.user = request.user
-            library_object.save()
-
-            for file in files:
-                library_object.files.create(file=file)
-                
-            a = requests.get(request.build_absolute_uri(reverse_lazy('aiApp:process_uploaded_files', kwargs={'content_id': library_object.uniqueID}))) 
-            if a.status_code != 200:   
-                if a.status_code == 400:
-                    library_object.rejected_reason = a.json()['error']
-                    library_object.status = 'REJECTED'
-                    library_object.save()
-                    return redirect('core:unsuccessful', id=library_object.uniqueID)
-                else:
-                    print('Error:', a.status_code, a.text)
-                    library_object.status = 'ERROR'
-                    library_object.save()
-                    return redirect('core:error', error=a.status_code)
-            return redirect('core:success')
-
-    else:
-        library_object_form = LibraryObjectForm()
-
-    context = {
-        'library_object_form': library_object_form,
-    }
-
-    return render(request, 'upload.html', context)
-
-def error(request, error):
-    if error == 404:
-        return render(request, 'error.html', {'error': 'Page not found'})
-    elif error == 500:
-        return render(request, 'error.html', {'error': 'Something went wrong on our side. Please try again later'})
-    return render(request, 'error.html', {'error': error})
-
-def unapproved(request, id):
-    obj = LibraryObject.objects.get(uniqueID=id)
-    return render(request, 'unapproved.html', {'error': obj.rejected_reason, 'object': obj})
-
-
-def success(request):
-    return render(request, 'success.html')
-
-def login(request):
-    print('visit')
-    if request.method == 'POST':
-        username = request.POST.get('username')
-        user = authenticate(request, username=username)
-        if user is not None:
-            auth_login(request, user)
-            return redirect('core:home')
+        if conversation_id == 'all':
+            conversation = Conversation.objects.filter(user=user, content=None).first()
         else:
-            return render(request, 'login.html', {'error': 'Invalid username or password'})
+            obj = get_object_or_404(LibraryObject, uniqueID=conversation_id)
+            conversation = Conversation.objects.filter(user=user, content=obj).first()
 
-    print('visit2')
-    print(get_template('login.html').origin)
-    return render(request, 'login.html')
+        if conversation:
+            return Message.objects.filter(conversation=conversation)
+        return Message.objects.none()
 
-def register(request):
-    if request.method == 'POST':
-        form = CustomUserCreationForm(request.POST)
-        if form.is_valid():
-            user = form.save()
-            auth_login(request, user)
-            return redirect('core:home')
+class LibraryObjectCreateView(CreateAPIView):
+    queryset = LibraryObject.objects.all()
+    serializer_class = LibraryObjectUploadSerializer
+    permission_classes = []
 
-    else:
-        form = CustomUserCreationForm()
+    def perform_create(self, serializer):
+        library_object = serializer.save(user=self.request.user)
 
-    return render(request, 'register.html', {'form': form})
+        files = self.request.FILES.getlist('files')
+        for file in files:
+            UploadedFile.objects.create(content=library_object, file=file)
 
-@login_required(login_url=reverse_lazy('core:login'))
-def logout(request):
-    auth_logout(request)
-    return redirect('core:login')
+        print("Files uploaded successfully.")
+        ai_url = self.request.build_absolute_uri(reverse_lazy('aiApp:process_uploaded_files', kwargs={'content_id': library_object.uniqueID}))
+        ai_response = requests.get(ai_url)
+
+        if ai_response.status_code != 200:
+            if ai_response.status_code == 400:
+                library_object.rejected_reason = ai_response.json().get('error', 'Unknown error')
+                library_object.status = 'REJECTED'
+                library_object.save()
+                # You can create a custom response for rejected items if needed
+                return Response({'status': 'rejected', 'error': ai_response.json().get('error')}, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                library_object.status = 'ERRORED'
+                library_object.save()
+                return Response({'status': 'error', 'message': ai_response.text}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        
+        # If everything is successful
+        return Response(LibraryObjectSerializer(library_object).data, status=status.HTTP_201_CREATED)
+
+class StatusView(APIView):
+    def get(self, request, id):
+        obj = LibraryObject.objects.filter(uniqueID=id).first()
+        if not obj:
+            raise NotFound("LibraryObject not found.")
+        
+        serializer = LibraryObjectStatusSerializer(obj)
+        return Response(serializer.data)
+    
+
+
+class RegisterView(APIView):
+    def post(self, request):
+        username = request.data.get("username")
+        age = request.data.get("age")
+        
+        if not username or not age:
+            return Response({"error": "Username and Age are required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if User.objects.filter(username=username).exists():
+            return Response({"error": "Username already taken"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        user = User.objects.create_user(username=username, age=age)
+        refresh = RefreshToken.for_user(user)
+        
+        return Response({
+            "user_id": user.id,
+            "username": user.username,
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+        }, status=status.HTTP_201_CREATED)
+
+
+class LoginView(APIView):
+    def post(self, request):
+        username = request.data.get("username")
+        print(username)
+        if not username:
+            return Response({"error": "Username is required"}, status=status.HTTP_400_BAD_REQUEST)
+        
+        user = User.objects.filter(username=username).first()
+        if not user:
+            return Response({"error": "Invalid username"}, status=status.HTTP_401_UNAUTHORIZED)
+        
+        refresh = RefreshToken.for_user(user)
+        return Response({
+            "user_id": user.id,
+            "username": user.username,
+            "refresh": str(refresh),
+            "access": str(refresh.access_token),
+        }, status=status.HTTP_200_OK)
+    
+class IsAuthenticatedView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response({"message": "User is authenticated"}, status=status.HTTP_200_OK)
+    

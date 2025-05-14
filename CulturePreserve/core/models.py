@@ -135,6 +135,7 @@ class UploadedFile(models.Model):
     def __str__(self):
         return self.file.name.split('/')[-1]
     
+
 class RejectDetail(models.Model):
     file = models.ForeignKey(UploadedFile, related_name="rejectdetails", on_delete=models.CASCADE)
     reason = models.TextField()
