@@ -1,11 +1,22 @@
-const login = async () => {
+const login = async (e) => {
+  const form = e.target;
+  localStorage.clear();
+  localStorage.setItem('username', form.username.value);
+  localStorage.setItem('password', form.password.value);
+  const username = localStorage.getItem('username');
+  const password = localStorage.getItem('password');
+  if (!username) {
+    alert('Please register first.');
+    return;
+  }
   const response = await fetch('http://127.0.0.1:8000/api/login/', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      username: 'Admin',
+      username: username,
+      password: password,
     }),
   });
   const data = await response.json();
@@ -26,7 +37,7 @@ const getAuth = async () => {
       'Authorization': `Bearer ${token}`, // Include the token in the Authorization header
     },
   });
-  return response.ok;
+  return response;
 };
 
 const refreshToken = async () => {
@@ -40,8 +51,61 @@ const refreshToken = async () => {
       refresh: token,
     }),
   });
-  const data = await response.json();
-  console.log(data);
+  var res = await response.json();
+  if (response.ok) {
+    localStorage.setItem('authToken', res.access);
+    return res;
+  } else {
+    if (response.status == 401) {
+      alert("Token expired. Please login again.");
+      localStorage.clear();
+    }
+    return res;
+
+  }
+}
+
+const getDiscussionDetail = async (id) => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const response = await fetch('http://127.0.0.1:8000/api/discussions/' + id, {
+    method: 'GET',
+    headers: {"Authorization": `Bearer ${token}`},
+  });
+  return await response.json();
+}
+
+const getDiscussions = async () => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const response = await fetch('http://127.0.0.1:8000/api/discussions/', {
+    method: 'GET',
+    headers: {"Authorization": `Bearer ${token}`},
+  });
+  return await response.json()
+}
+
+const comment = async (e) => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const form = e.target;
+
+  var object = {
+    "text": form.text.value,
+    "discussion": Number(form.discussion.value),
+    "parent": Number(form.parent.value),
+  };
+  try {
+    const response = await fetch("http://127.0.1:8000/api/comments/", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(object)
+    });
+    return await response.json();
+  }
+  catch (err) {
+    alert("Error: " + err.message);
+  };
 }
 
 const upload = async (e) => {
@@ -51,7 +115,7 @@ const upload = async (e) => {
     // Append fields
     formData.append("title", form.title.value);
     formData.append("description", form.description.value);
-    formData.append("category", form.category.value);
+    formData.append("category", Number(form.category.value));
     formData.append("era", form.era.value);
     formData.append("region", form.region.value);
     formData.append("style", form.style.value);
@@ -74,42 +138,81 @@ const upload = async (e) => {
         body: formData
         });
 
-        if (response.ok) {
-        const data = await response.json();
-        alert("Upload successful! ID: " + data.uniqueID);
-        } else {
-        const error = await response.json();
-        alert("Upload failed: " + JSON.stringify(error));
-        }
+        return await response.json();
     } catch (err) {
         alert("Error: " + err.message);
     };
 }
 
-async function fetchData(e) {
-  if (!localStorage.getItem('authToken')) {await login();}
-  const isAuth = await getAuth();
-  if (!isAuth) {
-    await refreshToken();
-    if (!await getAuth()) {
-      await login();
-      if (!await getAuth()) {
-        alert('Login failed. Please try again.');
-        return;
-      }
+const register = async (e) => {
+  const form = e.target;
+  const formData = new FormData();
+
+  // Append fields
+  formData.append("username", form.username.value);
+  formData.append("age", form.age);
+
+  localStorage.clear();
+  try {
+    const response = await fetch("http://127.0.0.1:8000/api/register/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        username: form.username.value,
+        age: form.age.value,
+      }),
+    });
+    if (response.ok) {
+      const data = await response.json();
+      localStorage.setItem('authToken', data.access);
+      localStorage.setItem('refreshToken', data.refresh);
+      localStorage.setItem('username', form.username.value);
+      return data;
+    } else {
+      const error = await response.json();
+      return error
     }
-  }
-  upload(e);
+  } catch (err) {
+    alert("Error: " + err.message);
+  };
 }
 
+const getCategories = async () => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const response = await fetch('http://127.0.1:8000/api/categories/', {
+    method: 'GET',
+    headers: { "Authorization": `Bearer ${token}` },
+  });
+  return await response.json();
+}
 
-document.addEventListener('DOMContentLoaded', () => {
-  var form = document.getElementById('uploadForm');
-  if (form) {
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      await fetchData(e);
+const makeDiscussion = async (e) => {
+  const form = e.target;
+  const formData = new FormData();
+
+  // Append fields
+  formData.append("title", form.title.value);
+  formData.append("text", form.text.value);
+  try {
+    const token = localStorage.getItem("authToken");  
+
+    const response = await fetch("http://127.0.1:8000/api/discussions/", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+      },
+      body: formData
     });
+    return await response.json();
   }
+  catch (err) {
+    alert("Error: " + err.message);
+  }
+};
 
-});
+const logout = async () => { 
+  localStorage.clear();
+  return true;
+}

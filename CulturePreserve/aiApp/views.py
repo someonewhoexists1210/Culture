@@ -39,7 +39,6 @@ client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY")
 )
 
-
 def optimize_pdf(input_file):
     temp_output_file = "temp_optimized.pdf"
     if not os.path.isfile(input_file):
@@ -102,8 +101,6 @@ def pdf_analysis(file_path):
         return analysis
     except Exception as e:
         return f"Error extracting text from PDF: {str(e)}"
-
-
 
 def process_video(file_path):
     """Process a video to generate an overall description."""
@@ -194,8 +191,6 @@ def process_video(file_path):
     except Exception as e:
         print(f"Error processing video: {str(e)}")
         return f"Error processing video: {str(e)}"
-
-
 
 def classify_image(file_path, file_type, detail=True):
     """Classify image content with GPT."""
@@ -295,7 +290,7 @@ def process_uploaded_files(request, content_id):
             if any(scores):
                 content_entry.status = "REJECTED"
                 content_entry.save()
-                RejectDetail.objects.create(file=file, reason=f"File was too similar to {scores.count(True)} files already on the library.")
+                RejectDetail.objects.create(content=content_entry, file=file, reason=f"File was too similar to {scores.count(True)} files already on the library.")
                 return JsonResponse({"error": "File is similar to existing files."}, status=400)
 
 
@@ -305,12 +300,12 @@ def process_uploaded_files(request, content_id):
             if inappropriate['appropriate'] == "False":
                 content_entry.status = "REJECTED"
                 content_entry.save()
-                RejectDetail.objects.create(file=file, reason=inappropriate['explanation'])
+                RejectDetail.objects.create(content=content_entry, file=file, reason=inappropriate['explanation'])
                 return JsonResponse({"error": "Inappropriate content detected.", 'response': inappropriate}, status=400)
             if inappropriate['topic'] == "False":
                 content_entry.status = "REJECTED"
                 content_entry.save()
-                RejectDetail.objects.create(file=file, reason=inappropriate['explanation2'])
+                RejectDetail.objects.create(content=content_entry, file=file, reason=inappropriate['explanation2'])
                 return JsonResponse({"error": "Invalid cultural topic detected.", 'response': inappropriate}, status=400)
 
             try:
@@ -375,7 +370,7 @@ def process_uploaded_files(request, content_id):
         if score < 0.5:
             content_entry.status = "REJECTED"
             content_entry.save()
-            RejectDetail.objects.create(file=file, reason=f'Similarity score given: {score * 100} Reason: {reason}')
+            RejectDetail.objects.create(content=content_entry, file=file, reason=f'Similarity score given: {score * 100} Reason: {reason}')
             return JsonResponse({"error": "File(s) are not closely related or not related to title and selected categories."}, status=400)
         
         content_entry.status = "APPROVED"
@@ -463,7 +458,6 @@ def generate_combined_explanation(request, content_id):
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=500)
     
-
 def conversation(request):
     if request.method == 'POST':
         try:

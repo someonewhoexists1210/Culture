@@ -6,44 +6,143 @@
     <title>Document</title>
 </head>
 <body>
+    <h2>Register</h2>
+    <form id="registerForm">
+        <input type="text" name="username" placeholder="Username" required>
+        <input type="number" name="age" placeholder="Age" required>
+        <button type="submit">Register</button>
+    </form>
 
+    <h2>Login</h2>
+    <form id="loginForm">
+        <input type="text" name="username" placeholder="Username" required>
+        <input type="password" name="password" placeholder="Password">
+        <button type="submit">Login</button>
+    </form>
 
+    <h2>Upload</h2>
     <form id="uploadForm" enctype="multipart/form-data">
-        <label for="title">Title:</label><br>
-        <input type="text" id="title" name="title" required><br><br>
-
-        <label for="description">Description:</label><br>
-        <textarea id="description" name="description" required></textarea><br><br>
-
-        <label for="category">Category ID:</label><br>
-        <input type="text" id="category" name="category" required><br><br>
-
-        <label for="era">Era (e.g., VEDIC, MEDIEVAL):</label><br>
-        <input type="text" id="era" name="era" required><br><br>
-
-        <label for="region">Region (e.g., NORTH, SOUTH):</label><br>
-        <input type="text" id="region" name="region" required><br><br>
-
-        <label for="style">Style (e.g., MODERN, CLASSICAL):</label><br>
-        <input type="text" id="style" name="style" required><br><br>
-
-        <label for="author">Author:</label><br>
-        <input type="text" id="author" name="author" required><br><br>
-
-        <label for="thumbnail">Thumbnail (Image Only):</label><br>
-        <input type="file" id="thumbnail" name="thumbnail" accept="image/*" required><br><br>
-
-        <label for="files">Files (Multiple Uploads Supported):</label><br>
-        <input type="file" id="files" name="files" multiple required><br><br>
-
+        <input type="text" name="title" placeholder="Title" required>
+        <input type="text" name="description" placeholder="Description" required>
+        <input type="text" name="category" placeholder="Category" required>
+        <input type="text" name="era" placeholder="Era" required>
+        <input type="text" name="region" placeholder="Region" required>
+        <input type="text" name="style" placeholder="Style" required>
+        <input type="text" name="author" placeholder="Author" required>
+        <input type="file" name="thumbnail" accept="image/*" required>
+        <input type="file" name="files" multiple>
         <button type="submit">Upload</button>
-        </form>
+    </form>
 
-    <script>
-        
-    </script>
+    <h2>Make Discussion</h2>
+    <form id="discussionForm">
+        <input type="text" name="title" placeholder="Title" required>
+        <textarea name="text" placeholder="Text" required></textarea>
+        <button type="submit">Create Discussion</button>
+    </form>
+
+    <h2>Comment</h2>
+    <form id="commentForm">
+        <input type="number" name="discussion" placeholder="Discussion ID" required>
+        <input type="number" name="parent" placeholder="Parent Comment ID (0 for root)" value="0" required>
+        <textarea name="text" placeholder="Comment text" required></textarea>
+        <button type="submit">Comment</button>
+    </form>
+
+    <h2>Get Discussion</h2>
+    <form id="getDiscussionForm">
+        <input type="number" name="discussion" placeholder="Discussion ID" required>
+        <button type="submit">Get Discussion</button>
+    </form>
+
+    <h2>Get Discussions</h2>
+    <button id="getDiscussionsBtn">Get Discussions</button>
+
+    <h2>Check Auth</h2>
+    <button id="checkAuthBtn">Check Auth</button>
+
+    <h2>Refresh Token</h2>
+    <button id="refreshTokenBtn">Refresh Token</button>
+
+
+    <h2>Logout</h2>
+    <button id="logoutBtn">Logout</button>
+
     <script src="scripts.js"></script>
-</form>
+    <script>
+    document.getElementById('registerForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await register(e);
+        console.log("Register data");
+        console.log(data);
+    };
 
+    document.getElementById('loginForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await login(e);
+        console.log("Login data");
+        console.log(data);
+    };
+
+    document.getElementById('uploadForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await upload(e);
+        console.log("Upload data");
+        console.log(data);
+
+    };
+
+    document.getElementById('discussionForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await makeDiscussion(e);
+        console.log("Discussion data");
+        console.log(data);
+    };
+
+    document.getElementById('commentForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await comment(e);
+        console.log("Comment data");
+        console.log(data);
+    };
+
+    document.getElementById('getDiscussionsBtn').onclick = async () => {
+        const data = await getDiscussions();
+        console.log("Get Discussions data");
+        console.log(data);
+    };
+
+    document.getElementById('getDiscussionForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const discussionId = e.target.discussion.value;
+        const data = await getDiscussionDetail(discussionId);
+        console.log("Get Discussion data");
+        console.log(data);
+    };
+
+    document.getElementById('checkAuthBtn').onclick = async () => {
+        const data = await getAuth();
+        console.log("Check Auth result");
+        const final = await data.json();
+        console.log(final);
+        alert(data.ok ? "Authenticated" : "Not authenticated");
+    };
+
+    document.getElementById('refreshTokenBtn').onclick = async () => {
+        const data = await refreshToken();
+        console.log("Refresh Token data");
+        console.log(data);
+        if (!data.error){
+            alert("Token refreshed");
+        }
+    };
+
+    document.getElementById('logoutBtn').onclick = async () => {
+        const data = await logout();
+        console.log("Logout data");
+        console.log(data);
+        alert("Logged out");
+    };
+    </script>
 </body>
 </html>

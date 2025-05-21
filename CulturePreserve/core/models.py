@@ -134,17 +134,16 @@ class UploadedFile(models.Model):
 
     def __str__(self):
         return self.file.name.split('/')[-1]
-    
 
 class RejectDetail(models.Model):
-    file = models.ForeignKey(UploadedFile, related_name="rejectdetails", on_delete=models.CASCADE)
+    content = models.ForeignKey(LibraryObject, related_name="reject_details", on_delete=models.CASCADE)
+    file = models.ForeignKey(UploadedFile, related_name="reject_details", on_delete=models.CASCADE)
     reason = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return f"Rejection of {self.file.file.name} of {self.file.content.title}"
     
-
 class Summary(models.Model):
     content = models.ForeignKey(LibraryObject, related_name="summaries", on_delete=models.CASCADE)
     age = models.IntegerField()
@@ -159,7 +158,6 @@ class Summary(models.Model):
     def __str__(self):
         return self.content.title
     
-
 class Conversation(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)
     content = models.ForeignKey(LibraryObject, on_delete=models.CASCADE, default=None, null=True, related_name='conversations')
@@ -175,4 +173,41 @@ class Message(models.Model):
     ai_response = models.TextField(null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
+class Discussion(models.Model):
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)
+    title = models.CharField(max_length=255)
+    upvotes = models.ManyToManyField(CustomUser, related_name='upvoted_discussions', blank=True)
+    downvotes = models.ManyToManyField(CustomUser, related_name='downvoted_discussions', blank=True)
+    text = models.TextField()
+    date_created = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def last_comment(self):
+        return self.comments.last() if self.comments.exists() else None
     
+    @property
+    def upvote_count(self):
+        return self.upvotes.count()
+    
+    @property
+    def downvote_count(self):
+        return self.downvotes.count()
+    
+    @property
+    def total_comments(self):
+        return self.comments.count()
+
+    def __str__(self):
+        if self.content is None:
+            return f"Discussion by {self.user.username}"
+        return f"Discussion by {self.user.username} on {self.content.title}"
+
+class Comment(models.Model):
+    discussion = models.ForeignKey(Discussion, related_name='comments', on_delete=models.CASCADE)
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)
+    text = models.TextField()
+    parent = models.ForeignKey('self', null=True, blank=True, related_name='replies', on_delete=models.CASCADE)
+    date_created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Comment by {self.user.username} on {self.discussion.id}"
