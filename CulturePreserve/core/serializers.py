@@ -7,30 +7,64 @@ class TrendingSerializer(serializers.ModelSerializer):
         model = LibraryObject
         fields = ['title', 'uniqueID']
 
-class LibraryCategorySerializer(serializers.ModelSerializer):
+class MetadataSerializer(serializers.ModelSerializer):
     class Meta:
-        model = LibraryCategory
-        fields = ['id', 'name', 'description']
+        model = Metadata
+        exclude = ["content", "id"]
 
 class LibraryObjectSerializer(serializers.ModelSerializer):
+    has_liked = serializers.SerializerMethodField()
+    metadata = serializers.SerializerMethodField()
+
     class Meta:
         model = LibraryObject
-        fields = '__all__'
+        fields = ["uniqueID", "title", "thumbnail", "category", "description", "region", "metadata", "has_liked",]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields.pop('viewers', None)
+
+    def get_has_liked(self, obj):
+        user = self.context.get('request').user
+        if user.is_authenticated:
+            return obj.liked.filter(id=user.id).exists()
+        return False
+    
+    def get_metadata(self, obj):
+        metadata = Metadata.objects.filter(content=obj).first()
+        if metadata:
+            return MetadataSerializer(metadata).data
+        return None
+    
+class LikedItemSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LibraryObject
+        fields = ['uniqueID', 'title', 'thumbnail']
+
+class ContributionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LibraryObject
+        fields = ['uniqueID', 'title', 'status']
+
+class LibraryObjectShortSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = LibraryObject
+        fields = ['uniqueID', "title", 'description', 'thumbnail']
 
 class MessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = Message
-        fields = ['message', 'ai_response', 'timestamp']
+        fields = ['id', 'message', 'timestamp']
 
+class ResponseSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AIResponse
+        fields = ['id', 'response', 'timestamp']
 
 class LibraryObjectUploadSerializer(serializers.ModelSerializer):
-    files = serializers.ListField(
-        child=serializers.FileField(), write_only=True
-    )
-
     class Meta:
         model = LibraryObject
-        fields = ['uniqueID', 'title', 'description', 'category', 'era', 'region', 'style', 'thumbnail', 'author', 'files']
+        fields = ['uniqueID', 'title', 'description', 'category', 'region', 'thumbnail']
 
     def validate_thumbnail(self, value):
         valid_mime_types = ['image/jpeg', 'image/png', 'image/webp']
@@ -38,78 +72,64 @@ class LibraryObjectUploadSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Only JPEG, PNG, or WEBP images are allowed.")
         return value
 
-    def create(self, validated_data):
-        files_data = validated_data.pop('files')  # Prevents default behavior
-        library_object = LibraryObject.objects.create(**validated_data)
-
-        for file in files_data:
-            UploadedFile.objects.create(content=library_object, file=file)
-
-        return library_object
-    
-class RejectDetailSerializer(serializers.ModelSerializer):
-    file_name = serializers.CharField(source='file.file_name', read_only=True)
-
-    class Meta:
-        model = RejectDetail
-        fields = ['id', 'file', 'file_name', 'reason', 'created_at']
-
 class LibraryObjectStatusSerializer(serializers.ModelSerializer):
     status = serializers.ChoiceField(choices=LibraryObject.STATUS_CHOICES)
     rejected_reason = serializers.CharField(required=False, allow_blank=True)
-    reject_details = RejectDetailSerializer(many=True, read_only=True)
 
     class Meta:
         model = LibraryObject
-        fields = ['status', 'rejected_reason', 'reject_details']
+        fields = ['status', 'rejected_reason']
 
+# class RecursiveCommentSerializer(serializers.ModelSerializer):
+#     replies = serializers.SerializerMethodField()
+#     user = serializers.StringRelatedField(read_only=True)
 
-class RecursiveCommentSerializer(serializers.ModelSerializer):
-    replies = serializers.SerializerMethodField()
-    user = serializers.StringRelatedField(read_only=True)
+#     class Meta:
+#         model = Comment
+#         fields = ['id', 'user', 'text', 'date_created', 'replies']
 
-    class Meta:
-        model = Comment
-        fields = ['id', 'user', 'text', 'date_created', 'replies']
-
-    def get_replies(self, obj):
-        return RecursiveCommentSerializer(obj.replies.all(), many=True).data
+#     def get_replies(self, obj):
+#         return RecursiveCommentSerializer(obj.replies.all(), many=True).data
 
 class CommentSerializer(serializers.ModelSerializer):
-    user = serializers.StringRelatedField(read_only=True)
-    replies = serializers.SerializerMethodField()
+    # replies = serializers.SerializerMethodField()
+    isUser = serializers.SerializerMethodField()
+    username = serializers.SerializerMethodField()
 
     class Meta:
         model = Comment
-        fields = ['id', 'user', 'text', 'date_created', 'parent', 'replies']
+        fields = ['id', 'username', 'isUser', 'text', 'date_created']
 
-    def get_replies(self, obj):
-        children = obj.replies.all()
-        return RecursiveCommentSerializer(children, many=True).data
+    def get_username(self, obj):
+        return obj.user.username if obj.user else None
+
+    # def get_replies(self, obj):
+    #     children = obj.replies.all()
+    #     return RecursiveCommentSerializer(children, many=True).data
+
+    def get_isUser(self, obj):
+        request = self.context.get('request', None)
+        user = getattr(request, 'user', None)
+        if user and user.is_authenticated:
+            return obj.user.id == user.id
+        return False
 
 class DiscussionSerializer(serializers.ModelSerializer):
-    user = serializers.StringRelatedField(read_only=True)
-    last_comment = CommentSerializer(read_only=True)
-    upvote_count = serializers.IntegerField(read_only=True)
-    downvote_count = serializers.IntegerField(read_only=True)
-    total_comments = serializers.IntegerField(read_only=True)
-    comments = serializers.SerializerMethodField()  # FIXED
+    comments = CommentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Discussion
         fields = [
-            'id', 'user', 'title', 'text', 'date_created',
-            'upvote_count', 'downvote_count', 'total_comments',
-            'last_comment', 'comments'
+            'id', 'title', 'text','comments',
         ]
 
-    def get_comments(self, obj):
-        top_level_comments = obj.comments.filter(parent__isnull=True).order_by('date_created')
-        return CommentSerializer(top_level_comments, many=True).data
+    # def get_replies(self, obj):
+    #     children = obj.replies.all()
+    #     return RecursiveCommentSerializer(children, many=True).data
 
 class DiscussionShortSerializer(serializers.ModelSerializer):
-    user = serializers.StringRelatedField(read_only=True)
-    last_comment_time = serializers.SerializerMethodField()
+    has_upvoted = serializers.SerializerMethodField()
+    has_downvoted = serializers.SerializerMethodField()
     upvote_count = serializers.IntegerField(read_only=True)
     downvote_count = serializers.IntegerField(read_only=True)
     total_comments = serializers.IntegerField(read_only=True)
@@ -117,14 +137,18 @@ class DiscussionShortSerializer(serializers.ModelSerializer):
     class Meta:
         model = Discussion
         fields = [
-            'id', 'user', 'title', 'text', 'date_created',
-            'upvote_count', 'downvote_count', 'total_comments',
-            'last_comment_time'
+            'id', 'title', 'text', 'upvote_count', 'downvote_count', 'total_comments', 'has_upvoted', 'has_downvoted'
         ]
 
-    def get_last_comment_time(self, obj):
-        last_comment = obj.last_comment
-        if last_comment:
-            return last_comment.date_created
-        return None
+    def get_has_upvoted(self, obj):
+        user = self.context.get('request').user
+        if user.is_authenticated:
+            return obj.upvotes.filter(id=user.id).exists()
+        return False
+    
+    def get_has_downvoted(self, obj):
+        user = self.context.get('request').user
+        if user.is_authenticated:
+            return obj.downvotes.filter(id=user.id).exists()
+        return False
     

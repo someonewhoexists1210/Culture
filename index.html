@@ -41,12 +41,31 @@
         <button type="submit">Create Discussion</button>
     </form>
 
+    <h2>Get convo</h2>
+    <form id="getConvoForm">
+        <input type="text" name="content" placeholder="Content ID" required>
+        <button type="submit">Get Convo</button>
+    </form>
+
+    <h2>Chat</h2>
+    <form id="chatForm">
+        <input type="text" name="content" placeholder="Content ID" required>
+        <textarea name="message" placeholder="Message" required></textarea>
+        <button type="submit">Send Message</button>
+    </form>
+
     <h2>Comment</h2>
     <form id="commentForm">
         <input type="number" name="discussion" placeholder="Discussion ID" required>
         <input type="number" name="parent" placeholder="Parent Comment ID (0 for root)" value="0" required>
         <textarea name="text" placeholder="Comment text" required></textarea>
         <button type="submit">Comment</button>
+    </form>
+
+    <h2>Get Detail Obj</h2>
+    <form id="getDetailForm">
+        <input type="number" name="id" placeholder="Obj ID" required>
+        <button type="submit">Get Discussion Detail</button>
     </form>
 
     <h2>Get Discussion</h2>
@@ -96,6 +115,29 @@
         e.preventDefault();
         const data = await makeDiscussion(e);
         console.log("Discussion data");
+        console.log(data);
+    };
+
+    document.getElementById('getDetailForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const id = e.target.id.value;
+        const data = await getDetailObj(id);
+        console.log("Get Detail Obj data");
+        console.log(data);
+    };
+
+    document.getElementById('getConvoForm').onsubmit = async (e) => {
+        e.preventDefault();
+        var id = e.target.content.value;
+        
+        const data = await getConvo(id);
+        console.log("Get Convo data");
+        console.log(data);
+    };
+    document.getElementById('chatForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const data = await chat(e);
+        console.log("Chat data");
         console.log(data);
     };
 

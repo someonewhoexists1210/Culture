@@ -83,6 +83,46 @@ const getDiscussions = async () => {
   return await response.json()
 }
 
+const getConvo = async (id) => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const response = await fetch('http://127.0.1:8000/api/conversation/' + id, {
+    method: 'GET',
+    headers: {"Authorization": `Bearer ${token}`},
+  });
+  if (response.ok) {
+    return await response.json();
+  }
+  else {
+    const error = await response.json();
+    alert("Error: " + error.detail);
+    return null;
+  }
+}
+
+const chat = async (e) => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const form = e.target;
+  const object = {
+    "text": form.text.value,
+    "discussion": Number(form.discussion.value),
+    "parent": Number(form.parent.value),
+  };
+  try {
+    const response = await fetch("http://127.0.1:8000/api/chat/", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(object)
+    });
+    return await response.json();
+  }
+  catch (err) {
+    alert("Error: " + err.message);
+  };
+}
+
 const comment = async (e) => {
   const token = localStorage.getItem('authToken'); // Retrieve the token
   const form = e.target;
@@ -179,6 +219,16 @@ const register = async (e) => {
   };
 }
 
+const getDetailObj = async (id) => {
+  const token = localStorage.getItem('authToken'); // Retrieve the token
+  const response = await fetch('http://127.0.1:8000/api/library/' + id, {
+    method: 'GET',
+    headers: {"Authorization": `Bearer ${token}`},
+  });
+  if (response.ok) {
+    return await response.json();
+  }
+}
 const getCategories = async () => {
   const token = localStorage.getItem('authToken'); // Retrieve the token
   const response = await fetch('http://127.0.1:8000/api/categories/', {

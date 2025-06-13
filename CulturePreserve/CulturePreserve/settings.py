@@ -25,9 +25,12 @@ SECRET_KEY = 'django-insecure-g^(7xhvbdol)qsd8w_9zp+&k_9v3ywnz0^zfybdunh2=^&@n*-
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['*']
 
 AUTH_USER_MODEL = 'core.CustomUser'
+
+CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_ALL_ORIGINS = True
 
 AUTHENTICATION_BACKENDS = [
     'core.backends.custom.CustomAuthenticationBackend',
@@ -42,10 +45,8 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    'aiApp',
     'core',
     'rest_framework',
-    'django_filters',
     'rest_framework_simplejwt',
     'corsheaders',
 ]

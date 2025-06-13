@@ -9,18 +9,15 @@ class LibraryObjectAdmin(admin.ModelAdmin):
     model = LibraryObject
     list_display = [field.name for field in LibraryObject._meta.fields]
     readonly_fields = ['created_at', 'updated_at']
-    list_filter = ('status', 'category', 'era', 'region', 'style')
+    list_filter = ('status', 'category', 'region')
 
     def delete_model(self, request, obj):
-        print('Deleting model')
         folder_path = os.path.join('media', 'library', 'objects', str(obj.uniqueID))
         if os.path.exists(folder_path):
-            print('Deleting folder')
             shutil.rmtree(folder_path)
         obj.delete() 
 
     def delete_queryset(self, request, queryset):
-        print('Deleting queryset')
         for obj in queryset:
             folder_path = os.path.join(settings.MEDIA_ROOT, 'library', 'objects', str(obj.uniqueID))
             
@@ -34,32 +31,40 @@ class LibraryObjectAdmin(admin.ModelAdmin):
 
         return super().delete_queryset(request, queryset)
 
-# Register your models here.
 class CustomUserAdmin(UserAdmin):
     model = CustomUser
 
     # Define only the fields that exist in CustomUser
-    list_display = ('username', 'age', 'is_staff', 'is_superuser')  # Adjust as needed
+    list_display = ('username', 'age', 'is_staff', 'is_superuser', 'profile_picture')  # Adjust as needed
     fieldsets = (
-        (None, {'fields': ('username', 'age', 'is_staff', 'is_superuser')}),  
+        (None, {'fields': ('username', 'age', 'is_staff', 'is_superuser', 'profile_picture')}),  
     )
     add_fieldsets = (
         (None, {
             'classes': ('wide',),
-            'fields': ('username', 'age', 'is_staff', 'is_superuser')}
+            'fields': ('username', 'age', 'is_staff', 'is_superuser', 'profile_picture') 
+            }
         ),
     )
     search_fields = ('username',)
     ordering = ('username',)
 
 class MessageAdmin(admin.ModelAdmin):
-    list_filter = ('conversation', )
+    list_display = ('id', 'conversation', 'timestamp')
+    list_filter = ('timestamp', 'conversation')
+    search_fields = ('conversation',)
+
+class AiResponseAdmin(admin.ModelAdmin):
+    list_display = ('id', 'conversation', 'timestamp')
+    list_filter = ('timestamp', 'conversation')
+    search_fields = ('conversation',)
 
 admin.site.register(CustomUser, CustomUserAdmin)
-admin.site.register(LibraryCategory)
 admin.site.register(LibraryObject, LibraryObjectAdmin)
-admin.site.register(UploadedFile)
 admin.site.register(Conversation)
 admin.site.register(Message, MessageAdmin)
-admin.site.register(RejectDetail)
+admin.site.register(AIResponse, AiResponseAdmin)
 admin.site.register(Summary)
+admin.site.register(Discussion)
+admin.site.register(Comment)
+admin.site.register(Metadata)
