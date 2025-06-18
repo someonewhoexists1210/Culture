@@ -65,7 +65,7 @@ class LibraryObject(models.Model):
     description = models.TextField()
 
     category = models.CharField(max_length=255)
-    region = models.CharField(max_length=10)
+    region = models.CharField(max_length=255)
 
     thumbnail = models.ImageField(upload_to=library_thumbnail_upload)
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE)

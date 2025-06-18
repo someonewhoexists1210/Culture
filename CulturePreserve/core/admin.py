@@ -14,7 +14,7 @@ class LibraryObjectAdmin(admin.ModelAdmin):
     def delete_model(self, request, obj):
         folder_path = os.path.join('media', 'library', 'objects', str(obj.uniqueID))
         if os.path.exists(folder_path):
-            shutil.rmtree(folder_path)
+            shutil.rmtree(folder_path, ignore_errors=True)
         obj.delete() 
 
     def delete_queryset(self, request, queryset):
@@ -24,7 +24,7 @@ class LibraryObjectAdmin(admin.ModelAdmin):
             if os.path.exists(folder_path):
                 print(f'Deleting folder for queryset: {folder_path}')
                 print('Deleting folder for queryset')
-                shutil.rmtree(folder_path)
+                shutil.rmtree(folder_path, ignore_errors=True)
 
             obj.delete()
 
