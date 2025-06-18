@@ -12,6 +12,8 @@ from .aiApp import conversation, conversation_general, generate_combined_explana
 from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import get_user_model
 from django.db.models import Count
+from .tasks import async_process_uploaded_files
+from rest_framework.parsers import MultiPartParser, FormParser
 
 User = get_user_model()
 
@@ -104,26 +106,23 @@ class LibraryObjectCreateView(CreateAPIView):
     queryset = LibraryObject.objects.all()
     serializer_class = LibraryObjectUploadSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser]
 
     def create(self, request, *args, **kwargs):
+        print('✅ Received upload request')
+        print("🔍 request.FILES:", request.FILES)
+        print("🔍 request.POST:", request.POST)
         try:
             serializer = self.get_serializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             library_object = serializer.save(user=self.request.user)
         except serializers.ValidationError as e:
+            print(e)
             return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        def process_uploaded_files(library_object):
-            try:
-                process_uploaded_files(library_object.uniqueID)
-            except RuntimeError as e:
-                library_object.status = 'ERRORED'
-                library_object.rejected_reason = str(e)
-                library_object.save()
-                return Response({'status': 'error', 'message': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        async_process_uploaded_files.delay(library_object.uniqueID)
 
-        # proccess_uploaded_files(library_object)
-        return Response(LibraryObjectSerializer(library_object).data, status=status.HTTP_201_CREATED)
+        return Response(LibraryObjectSerializer(library_object, context={'request': request}).data, status=status.HTTP_201_CREATED)
 
 class LoginView(APIView):
     def post(self, request):

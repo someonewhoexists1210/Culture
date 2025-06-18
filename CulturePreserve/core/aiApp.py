@@ -5,6 +5,7 @@ from .models import *
 from openai import OpenAI
 import base64
 from PIL import Image
+from django.conf import settings
 import imagehash
 
 max_width, max_height = 1920, 1080
@@ -16,22 +17,36 @@ def encode_image(image_path):
 def image_similarity(uploaded_image, db_images):
     uploaded_hash = imagehash.phash(Image.open(uploaded_image))
     scores = []
-    for f in db_images:
-        db_hash = imagehash.phash(Image.open(f.path))
-        diff = uploaded_hash - db_hash
-        scores.append((f.id, 1 - diff / 64))
+    for thumbnail_path in db_images:
+        # If using Django's default storage and ImageField, get the absolute path
+        try:
+            if not os.path.isabs(thumbnail_path):
+                abs_path = os.path.join(settings.MEDIA_ROOT, thumbnail_path)
+            else:
+                abs_path = thumbnail_path
+            db_hash = imagehash.phash(Image.open(abs_path))
+            # If you want to get the id, you need to fetch the object
+            obj = LibraryObject.objects.get(thumbnail=thumbnail_path)
+            diff = uploaded_hash - db_hash
+            scores.append((obj.uniqueID, 1 - diff / 64))
+        except Exception as e:
+            print(f"Error processing {thumbnail_path}: {e}")
     return scores
 
 def compare_uploaded_file(file, id):
     try:
         db_files = LibraryObject.objects.filter(thumbnail__isnull=False).exclude(uniqueID=id).distinct().values_list('thumbnail', flat=True)
+        print(f"Comparing {file} with {len(db_files)} existing files.")
+        print(f"Database files: {db_files}")
         results = image_similarity(file, db_files)
 
         # Sort results by similarity score descending
-        sorted_results = sorted(results, key=lambda x: x[1], reverse=True)
-        return {'scores': sorted_results[:5], 'error': None}
+        print(results)
+        if any(score > 0.75 for _, score in results):
+            return True
+        return False
     except Exception as e:
-        return {'error': str(e)}
+        raise RuntimeError(f"Error comparing uploaded file: {str(e)}")
 
 client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY")
@@ -48,7 +63,7 @@ def check_for_inappropriate_content(image, image_ext, description, topic=''):
 
     prompt = f"""
     Review the image and description for cultural preservation content.
-    - Is the content appropriate?. Check if it is appropriate for a cultural preservation content library.
+    - Is the content appropriate?. Check if it is appropriate for a cultural preservation content library looking at the topic the description and the image.
     - If no, tell why it's inappropriate.
     - If yes, check if it is a valid cultural topic and if the topic is related to the content.
 
@@ -93,23 +108,29 @@ def process_uploaded_files(content_id):
         content_entry.status = "REJECTED"
         content_entry.rejected_reason = "Invalid thumbnail format. Only JPG, PNG, or WEBP images are allowed."
         content_entry.save()
+        return
     
     description = content_entry.description
     try:      
-        similarity_score = compare_uploaded_file(thumbnail)
-        if similarity_score < 0.5:
+
+        similarity_score = compare_uploaded_file(thumbnail, content_id)
+        if similarity_score:
             content_entry.status = "REJECTED"
-            content_entry.rejected_reason = "File(s) are not closely related or not related to title and selected categories."
+            content_entry.rejected_reason = "Duplicate content detected. The uploaded image is too similar to an existing artefact."
             content_entry.save()
+            return
         inappropriate = check_for_inappropriate_content(encode_image(thumbnail.path), ext, description, content_entry.title)
-        if inappropriate['appropriate'] == "False":
+        print(inappropriate)
+        if inappropriate.appropriate == False:
             content_entry.status = "REJECTED"
-            content_entry.rejected_reason = inappropriate['appropriate_explanation'] or "Inappropriate content detected."
+            content_entry.rejected_reason = inappropriate.appropriate_explanation or "Inappropriate content detected."
             content_entry.save()
-        if inappropriate['topic'] == "False":
+            return
+        if inappropriate.valid_topic == False:
             content_entry.status = "REJECTED"
-            content_entry.rejected_reason = inappropriate['topic_explanation'] or "Invalid cultural topic detected."
+            content_entry.rejected_reason = inappropriate.valid_topic_explanation or "Invalid cultural topic detected."
             content_entry.save()
+            return
 
         content_entry.status = "APPROVED"
         content_entry.save()
@@ -254,7 +275,6 @@ def conversation(content_id, user_message, user):
     # Gather all relevant details for context
     context_parts = [
         f"Title: {content_entry.title}",
-        f"Thumbnail: {encode_image(content_entry.thumbnail.path)}",
         f"Description: {content_entry.description}",
         f"Category: {content_entry.category}",
         f"Region: {content_entry.region}",
@@ -276,7 +296,7 @@ def conversation(content_id, user_message, user):
     # Compose the prompt for the AI
     prompt = (
         "You are a cultural artefact expert. Use the following artefact details to answer the user's question as accurately and concisely as possible (max 100 words). "
-        "If the answer is not in the context, say so. Link to previous messages if relevant.\n\n"
+        "If the answer is not in the context, say so. Link to previous messages if relevant. The image provided is the thumbnail\n\n"
         f"Artefact Details:\n" +
         "\n".join(context_parts) +
         "\n\nPrevious conversation:\n" +
@@ -285,13 +305,28 @@ def conversation(content_id, user_message, user):
     )
 
     try:
+        # Attach the thumbnail image as a base64-encoded image in the prompt
+        thumbnail_ext = content_entry.thumbnail.name.split('.')[-1].lower()
+        thumbnail_b64 = encode_image(content_entry.thumbnail.path)
         response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[{"role": "user", "content": prompt}],
+            model="gpt-4.1-nano",
+            messages=[
+            {"role": "user", "content": prompt},
+            {
+                "role": "user",
+                "content": [{
+                    "type": "image_url",
+                    "image_url": {
+                        "url": f"data:image/{thumbnail_ext};base64,{thumbnail_b64}",
+                        "detail": "low"
+                    },     
+                }]
+            }],
             temperature=0.7
         )
         answer = {'message': response.choices[0].message.content}
-    except Exception:
+    except Exception as e:
+        print("Error during AI response generation.", e)
         answer = {'error': "Sorry, I encountered an error. Please try again later."}
 
     me = Message(conversation=conversation, message=user_message)

@@ -64,7 +64,7 @@ class ResponseSerializer(serializers.ModelSerializer):
 class LibraryObjectUploadSerializer(serializers.ModelSerializer):
     class Meta:
         model = LibraryObject
-        fields = ['uniqueID', 'title', 'description', 'category', 'region', 'thumbnail']
+        fields = ['title', 'description', 'category', 'region', 'thumbnail']
 
     def validate_thumbnail(self, value):
         valid_mime_types = ['image/jpeg', 'image/png', 'image/webp']
