@@ -15,6 +15,8 @@ class CustomUserManager(BaseUserManager):
             raise ValueError("The Username must be set")
         
         username = self.model.normalize_username(username)
+        if age is None:
+            age = self.model._meta.get_field('age').get_default()
         user = self.model(username=username, age=age, **extra_fields)
         user.set_unusable_password()
         user.save(using=self._db)
@@ -34,7 +36,7 @@ class CustomUserManager(BaseUserManager):
 
 class CustomUser(AbstractBaseUser, PermissionsMixin):
     username = models.CharField(max_length=255, unique=True)
-    age = models.PositiveIntegerField(validators=[MaxValueValidator(150)], default=30)
+    age = models.PositiveIntegerField(validators=[MaxValueValidator(150)], default=30, blank=True)
     profile_picture = models.ImageField(upload_to='profile_pictures/', null=True, blank=True)
     is_staff = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
