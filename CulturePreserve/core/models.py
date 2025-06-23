@@ -7,7 +7,10 @@ from django.core.validators import MaxValueValidator
 
 
 def generate_unique_id():
-    return random.randint(100000000000000, 999999999999999)
+    test = random.randint(1000000000, 2**31 - 1)
+    while LibraryObject.objects.filter(uniqueID=test).exists():
+        test = random.randint(1000000000, 2**31 - 1)
+    return test
 
 class CustomUserManager(BaseUserManager):
     def create_user(self, username, age=None, password=None, **extra_fields):
