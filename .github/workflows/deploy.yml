@@ -1,34 +1,38 @@
-# .github/workflows/deploy.yml
-name: 🟢 Deploy Django to Ubuntu Server
+name: Deploy Django to Droplet
 
 on:
   push:
     branches: [main]
 
-# .github/workflows/deploy.yml
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Set up SSH key
-        uses: webfactory/ssh-agent@v0.7.0
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up SSH agent
+        uses: webfactory/ssh-agent@v0.9.1
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
-      - name: Add server to known_hosts
-        run: ssh-keyscan -H ${{ secrets.SSH_HOST }} >> ~/.ssh/known_hosts
+      - name: Add droplet to known_hosts
+        run: ssh-keyscan -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
 
       - name: Deploy via SSH
-        run: |
-          ssh ${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }} << 'EOF'
-            cd ${{ secrets.PATH }}
+        uses: garygrossgarten/github-action-ssh@0.8.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: root
+          privateKey: ${{ secrets.SSH_PRIVATE_KEY }}
+          command: |
+            set -e
+            cd "${{ secrets.PATH }}"
             git pull origin main
-            source venv/bin/activate
+            source "/root/virasat/env/bin/activate"
             pip install -r requirements.txt
             python manage.py migrate --noinput
             python manage.py collectstatic --noinput
-            sudo systemctl restart gunicorn
-            sudo systemctl reload nginx
-          EOF
+            systemctl restart gunicorn
+            systemctl restart celery
