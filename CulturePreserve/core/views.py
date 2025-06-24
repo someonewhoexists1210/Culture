@@ -1,7 +1,7 @@
 from rest_framework.views import APIView
 from rest_framework.generics import ListAPIView, RetrieveAPIView, CreateAPIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticatedOrReadOnly, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework import status
 from django.contrib.auth import authenticate
 from django.shortcuts import get_object_or_404
@@ -105,7 +105,7 @@ class GetConversationMessagesView(APIView):
 class LibraryObjectCreateView(CreateAPIView):
     queryset = LibraryObject.objects.all()
     serializer_class = LibraryObjectUploadSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
     parser_classes = [MultiPartParser, FormParser]
 
     def create(self, request, *args, **kwargs):
@@ -160,13 +160,11 @@ class UpdateProfileView(APIView):
 
     def post(self, request):
         user = request.user
-        username = request.data.get('username')
+        age = request.data.get('age')
         profile_picture = request.FILES.get('profile_picture')
 
-        if username:
-            if User.objects.filter(username=username).exclude(id=user.id).exists():
-                return Response({'error': 'Username already taken'}, status=status.HTTP_400_BAD_REQUEST)
-            user.username = username
+        if age:
+            user.age = age
         if profile_picture:
             if user.profile_picture:
                 user.profile_picture.delete(save=False)
@@ -176,7 +174,7 @@ class UpdateProfileView(APIView):
         user.save()
 
         return Response({
-            "username": user.username,
+            "age": user.age,
             'profile_picture': user.profile_picture.url if user.profile_picture else None
         }, status=status.HTTP_200_OK)
     
@@ -231,12 +229,12 @@ class DiscussionListView(ListAPIView):
         '-date_created'
     )
     serializer_class = DiscussionShortSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
 
 class DiscussionDetailView(RetrieveAPIView):
     queryset = Discussion.objects.all()
     serializer_class = DiscussionSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
     lookup_field = 'id'
 
 class CommentCreateView(CreateAPIView):
@@ -335,10 +333,10 @@ class ConverseAPIView(APIView):
         }, status=status.HTTP_201_CREATED)
         
 class Categories(ListAPIView):
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        queryset = LibraryObject.objects.values_list('category', flat=True).distinct()
-        queryset = LibraryObject.objects.values('category').annotate(count=Count('uniqueID')).order_by('-count')
+        queryset = LibraryObject.objects.filter(status="APPROVED").values_list('category', flat=True).distinct()
+        queryset = LibraryObject.objects.filter(status="APPROVED").values('category').annotate(count=Count('uniqueID')).order_by('-count')
         queryset = [{'name': item['category'], 'count': item['count']} for item in queryset]
         return Response(list(queryset))
