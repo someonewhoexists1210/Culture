@@ -358,7 +358,7 @@ def conversation_general(question, user):
             "The website has a file upload feature that allows users to upload files related to an artefact. "
             "The website has 9 pages: Home page, Upload page, Detail Page, Login page, Register page, Success page, Error page, Library Page, and a Unapproved page. "
             "The website has buttons for home page in every page near the bottom"
-            f"Popular artefacts: The most popular artefacts are: {list(LibraryObject.objects.all().order_by('-views')[:10].values('title'))} "
+            f"Popular artefacts: The most popular artefacts are: {list(LibraryObject.objects.all().filter(status="APPROVED").order_by('-views')[:10].values('title'))} "
             f"Previous messages: {previous_messages}\n\n"
             f"User: {question}\n"
         )
