@@ -66,7 +66,8 @@ def check_for_inappropriate_content(image, image_ext, description, topic=''):
     - Is the content appropriate?. Check if it is appropriate for a cultural preservation content library looking at the topic the description and the image.
     - If no, tell why it's inappropriate.
     - If yes, check if it is a valid cultural topic and if the topic is related to the content.
-
+    Please be very strict in your evaluation. Check the description, topic, and image thoughly. This is a very serious task and the content will be used in a cultural preservation library.
+    Also, you don't have to try to support the topic, you can just say that it is not a valid cultural topic if there is no clear cultural topic in the description or image.
     """
     try:
         response = client.responses.parse(
