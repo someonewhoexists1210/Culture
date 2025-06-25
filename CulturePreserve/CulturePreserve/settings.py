@@ -54,18 +54,11 @@ INSTALLED_APPS = [
 
 LOGIN_URL = '/login/'
 
-CELERY_BROKER_URL = os.getenv("UPSTASH_REDIS_URL")
-CELERY_RESULT_BACKEND = os.getenv("UPSTASH_REDIS_URL")
+CELERY_BROKER_URL = 'pyamqp://vira:abc@localhost/v1'
+CELERY_RESULT_BACKEND = None
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 
-BROKER_USE_SSL = {
-    "ssl_cert_reqs": ssl.CERT_REQUIRED  # or ssl.CERT_REQUIRED if you validate certs
-}
-
-CELERY_REDIS_BACKEND_USE_SSL = {
-    "ssl_cert_reqs": ssl.CERT_REQUIRED
-}
 
 REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'CulturePreserve.utils.custom_exception_handler',
