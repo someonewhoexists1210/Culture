@@ -64,7 +64,6 @@ REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'CulturePreserve.utils.custom_exception_handler',
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'rest_framework_simplejwt.authentication.JWTAuthentication',
-        'rest_framework.authentication.SessionAuthentication',  
     ]
 
 }
