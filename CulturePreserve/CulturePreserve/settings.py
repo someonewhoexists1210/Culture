@@ -27,7 +27,7 @@ load_dotenv(os.path.join(BASE_DIR, '.env'))
 SECRET_KEY = 'django-insecure-g^(7xhvbdol)qsd8w_9zp+&k_9v3ywnz0^zfybdunh2=^&@n*-'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = ['159.89.167.56']
 
@@ -52,8 +52,6 @@ INSTALLED_APPS = [
     'corsheaders',
 ]
 
-LOGIN_URL = '/login/'
-
 CELERY_BROKER_URL = 'pyamqp://vira:abc@localhost/v1'
 CELERY_RESULT_BACKEND = None
 CELERY_ACCEPT_CONTENT = ['json']
@@ -68,7 +66,7 @@ REST_FRAMEWORK = {
 
 }
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
@@ -79,7 +77,6 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'CulturePreserve.middleware.LogHeadersMiddleware',
 ]
 
 ROOT_URLCONF = 'CulturePreserve.urls'

@@ -14,7 +14,6 @@ from django.contrib.auth import get_user_model
 from django.db.models import Count
 from .tasks import async_process_uploaded_files
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework_simplejwt.authentication import JWTAuthentication
 
 User = get_user_model()
 
@@ -334,14 +333,9 @@ class ConverseAPIView(APIView):
         }, status=status.HTTP_201_CREATED)
         
 class Categories(ListAPIView):
-    # permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        print("Headers:", dict(request.headers))  # Log all headers
-        try:
-            user, token = JWTAuthentication().authenticate(request)
-        except Exception as e:
-            return Response({"msg": "fail", "error": str(e)}, status=401)
         queryset = LibraryObject.objects.filter(status="APPROVED").values_list('category', flat=True).distinct()
         queryset = LibraryObject.objects.filter(status="APPROVED").values('category').annotate(count=Count('uniqueID')).order_by('-count')
         queryset = [{'name': item['category'], 'count': item['count']} for item in queryset]
