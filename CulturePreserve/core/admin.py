@@ -50,7 +50,12 @@ class CustomUserAdmin(UserAdmin):
     ordering = ('username',)
 
 class MessageAdmin(admin.ModelAdmin):
-    list_display = ('id', 'conversation', 'timestamp')
+    list_display = ('id', 'conversation', 'timestamp', 'message', 'conversation_user')
+
+    def conversation_user(self, obj):
+        return obj.conversation.user.username
+    
+    conversation_user.short_description = 'User'
     list_filter = ('timestamp', 'conversation')
     search_fields = ('conversation',)
 

@@ -159,7 +159,7 @@ class Comment(models.Model):
     date_created = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"Comment by {self.user.username} on {self.discussion.id}"
+        return f"Comment by {self.user.username} on {self.discussion.title}"
     
 class Metadata(models.Model):
     content = models.ForeignKey(LibraryObject, related_name="metadata", on_delete=models.CASCADE)

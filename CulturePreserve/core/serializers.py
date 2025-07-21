@@ -49,7 +49,7 @@ class ContributionSerializer(serializers.ModelSerializer):
 class LibraryObjectShortSerializer(serializers.ModelSerializer):
     class Meta:
         model = LibraryObject
-        fields = ['uniqueID', "title", 'description', 'thumbnail']
+        fields = ['uniqueID', "title", 'description', 'thumbnail', 'views']
 
 class MessageSerializer(serializers.ModelSerializer):
     class Meta:
